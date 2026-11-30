@@ -528,6 +528,14 @@ rule benchmarking_segmentation_quality:
         "results/03_benchmarking/segmentation_quality/purity_ct.rds"
 
 
+rule benchmarking_cell_type_embedding:
+    input:
+        expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
+               platform = list(config["cell_type_embedding"]["platforms"]),
+               file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
+                           "asw_cluster.rds", "exclusions.rds"])
+
+
 rule benchmarking_all:
     input:
         "results/03_benchmarking/dataset_summary/metrics.rds",
@@ -549,7 +557,11 @@ rule benchmarking_all:
         "results/03_benchmarking/segmentation_quality/cell_type_counts.rds",
         "results/03_benchmarking/segmentation_quality/mecr_table.rds",
         "results/03_benchmarking/segmentation_quality/purity_summary.rds",
-        "results/03_benchmarking/segmentation_quality/purity_ct.rds"
+        "results/03_benchmarking/segmentation_quality/purity_ct.rds",
+        expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
+               platform = list(config["cell_type_embedding"]["platforms"]),
+               file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
+                           "asw_cluster.rds", "exclusions.rds"])
 
 
 # ---------------------------------------------------------------------------
@@ -607,6 +619,12 @@ rule manuscript_fig3:
         "figures/fig3/purity_heatmap.pdf"
 
 
+rule manuscript_fig4:
+    input:
+        "figures/fig4/fig4_umaps.pdf",
+        "figures/fig4/fig4_asw.pdf"
+
+
 rule manuscript_all:
     input:
         "figures/fig1/fig1_barplot.pdf",
@@ -638,7 +656,9 @@ rule manuscript_all:
         "figures/fig3/cell_counts.pdf",
         "figures/fig3/mecr.pdf",
         "figures/fig3/purity_dotplot.pdf",
-        "figures/fig3/purity_heatmap.pdf"
+        "figures/fig3/purity_heatmap.pdf",
+        "figures/fig4/fig4_umaps.pdf",
+        "figures/fig4/fig4_asw.pdf"
 
 
 # ---------------------------------------------------------------------------

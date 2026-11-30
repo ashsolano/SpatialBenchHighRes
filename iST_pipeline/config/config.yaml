@@ -3,7 +3,7 @@
 # merscope samples: dict of sample name -> full path to data directory
 
 scrna:
-  path:       "/vast/projects/SpatialBench/scGEM_subcluster/scFlex_seu.rds"
+  path:       &scrna_path "/vast/projects/SpatialBench/scGEM_subcluster/scFlex_seu.rds"
   assay:      "RNA"
   sample_col: "SampleID"
   wt_ids:
@@ -475,6 +475,8 @@ annotations:
     "20": "Naive B cells"
     "21": "Macrophages"
     "22": "Macrophages"
+  # TODO: final labels (incl. NK cells) come from the shared_objects copy
+  # (config/dev_overrides.yaml); this mapping does not reproduce them yet
   merscope_cellpose:
     "1": "Naive B cells"
     "2": "Macrophages"
@@ -564,3 +566,73 @@ segmentation_comp:
     - 0032118__Region_3
     - 0032118__Region_4
     - 0032118__Region_5
+
+
+# ---------------------------------------------------------------------------
+# 03_benchmarking — cell type embedding (UMAP coordinates, silhouette width)
+# ---------------------------------------------------------------------------
+# Platforms in plotting order; key matches scale_fill_platform().
+# Input object: object if set (external: snRNA-seq reference, Visium HD targets
+#   pipeline), else results/02_spatial_analysis/{method}/annotated.rds.
+#   An override block (config/dev_overrides.yaml) replaces these keys.
+# columns: object column -> workflow name; animal_id is derived from
+#   condition + sample_name when not mapped.
+# sample_values: object sample value -> config sample key.
+# visiumhd: embedding read from embedding_object, matched by sample + barcode;
+#   cells with filter_col != TRUE are dropped.
+cell_type_embedding:
+  platforms:
+    snrna:
+      label: snRNA-seq
+      key: snRNAseq
+      object: *scrna_path
+      condition: wt
+      columns: {cell_type: cluster_label, sample_name: SampleID}
+      reductions: {embedding: pca, umap: umap}
+    visiumhd:
+      label: Visium HD
+      key: VisiumHD
+      object: /vast/projects/SpatialBench/VisiumHD/Visium_8um/_targets/objects/spe_hd_ko_wt_cut_8um_labeled
+      embedding_object: /vast/projects/SpatialBench/VisiumHD/Visium_8um/_targets/objects/spe_umap_hd_ko_wt_8um
+      filter_col: filter
+      columns: {cell_type: cluster, sample_name: sample_id, condition: group}
+      sample_values:
+        hd_ko_8um_167: batch33_167
+        hd_ko_8um_168: batch33_168
+        hd_wt_8um_709: batch33_709
+        hd_wt_8um_713: batch33_713
+      reductions: {embedding: PCA_M0_lam0.2, umap: UMAP}
+    merscope:
+      label: MERSCOPE
+      key: MERSCOPE
+      method: merscope_cellpose
+      columns: {cell_type: cell_type, sample_name: sample_name, condition: condition, animal_id: animal_id}
+      reductions: {embedding: h_sampleid, umap: umap_harmony}
+    xenium:
+      label: Xenium
+      key: Xenium
+      method: xenium_default
+      columns: {cell_type: cell_type, sample_name: sample_name, condition: condition, animal_id: animal_id}
+      reductions: {embedding: h_sampleid, umap: umap_harmony}
+
+  gc_labels: ["Dark zone", "Light zone", "Germinal centre (unassigned)"]
+  drop_labels: ["Unannotated"]
+
+  # Stored embedding, dims 1:min(max_dims, available); repeat r samples up to
+  # n_per_cluster cells per cell type with seed + r; ASW = mean over sampled cells.
+  # Cell types with < min_cells cells in a sample are dropped from that sample.
+  silhouette:
+    seed: 1
+    n_repeats: 10
+    n_per_cluster: 2000
+    min_cells: 20
+    max_dims: 30
+
+  # fig4_umaps: all cells, shuffled with seed; scattermore (pointsize, pixels
+  # per panel) except vector_platforms, drawn as vector points
+  umap:
+    seed: 1
+    raster_pointsize: 1
+    raster_pixels: 512
+    vector_platforms: [snrna]
+    vector_point_size: 0.25

@@ -1,16 +1,18 @@
 # Purpose: Publication-ready manuscript figures (fig1, fig2_qc, fig2_background,
-#          fig2_gene_comparison, fig3) from pre-computed benchmarking outputs.
+#          fig2_gene_comparison, fig3, fig4) from pre-computed benchmarking outputs.
 # Inputs:  results/03_benchmarking/{dataset_summary,scrna_correlation}/  -> fig1
 #          results/03_benchmarking/qc_metrics/ + 8um aligned objects    -> fig2_qc
 #          results/03_benchmarking/{qc_backgrounds,probe_rank}/          -> fig2_background
 #          results/03_benchmarking/{gene_comparison,variance_partition}/ -> fig2_gene_comparison
 #          results/03_benchmarking/segmentation_quality/                 -> fig3
-# Outputs: figures/fig{1,2,3}/*.pdf
+#          results/03_benchmarking/cell_type_embedding/{platform}/       -> fig4
+# Outputs: figures/fig{1,2,3,4}/*.pdf
 # Config keys used:
 #   config["stalign"]["matched_samples"] — aligned 8µm montage objects (fig2_qc)
 #   config["visiumhd"]["data_dir"]       — VisiumHD objects, read by fig2_qc.R via config.yaml
 #   ROI_SIZE_LABEL (Snakefile)           — ROI size suffix for fig2_qc files
-# Targets (Snakefile): manuscript_{fig1,fig2_qc,fig2_background,fig2_gene_comparison,fig3,all}
+#   config["cell_type_embedding"]        — platforms and UMAP settings (fig4)
+# Targets (Snakefile): manuscript_{fig1,fig2_qc,fig2_background,fig2_gene_comparison,fig3,fig4,all}
 
 # ---------------------------------------------------------------------------
 # Rule: fig1
@@ -257,6 +259,51 @@ rule fig3:
     shell:
         """
         Rscript --vanilla --verbose {input.script} \
+            --input_dir {params.input_dir} \
+            --out_dir   {params.out_dir}   \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4
+# ---------------------------------------------------------------------------
+# Panels: fig4_umaps, fig4_asw
+# Each job runs its own copy of the script.
+
+rule fig4:
+    input:
+        script      = "04_manuscript/R/fig4.R",
+        umap_coords = expand("results/03_benchmarking/cell_type_embedding/{platform}/umap_coords.rds",
+                             platform = list(config["cell_type_embedding"]["platforms"])),
+        summary     = expand("results/03_benchmarking/cell_type_embedding/{platform}/asw_summary.rds",
+                             platform = list(config["cell_type_embedding"]["platforms"]))
+    output:
+        umaps = "figures/fig4/fig4_umaps.pdf",
+        asw   = "figures/fig4/fig4_asw.pdf"
+    log:
+        "logs/04_manuscript/fig4.log"
+    benchmark:
+        "benchmarks/04_manuscript/fig4.txt"
+    params:
+        configs    = _config_files(),
+        input_dir  = "results/03_benchmarking/cell_type_embedding",
+        out_dir    = "figures/fig4",
+        script_dir = "logs/04_manuscript/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 32000,
+        cpus_per_task   = 1,
+        runtime         = 30,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
             > {log} 2>&1

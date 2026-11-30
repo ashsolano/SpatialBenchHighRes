@@ -3,7 +3,8 @@
 #           colour mappings shared across all figure scripts, and light
 #           platform variants for density-gradient low ends.
 # Inputs:   none
-# Outputs:  pal_cell_type, pal_condition, pal_gc_zone, pal_segmentation,
+# Outputs:  pal_cell_type, cell_type_levels, cell_type_display,
+#           pal_cell_type_display, pal_condition, pal_gc_zone, pal_segmentation,
 #           pal_muted_light, pal_density (in calling environment)
 
 # --- Density contour palette ---
@@ -37,6 +38,17 @@ pal_cell_type <- c(
   "Granulocytes"   = "#cc52c099",
   "Stem cells"     = "#F0027F"
 )
+
+# Legend order (pal_cell_type keys) and display labels
+cell_type_levels <- c(
+  "Naive B cells", "Plasma B cells", "GC B cells", "T cells", "NK cells", "Macrophages",
+  "DC", "Monocytes", "Erythrocytes", "Granulocytes", "ILC", "Stem cells"
+)
+
+cell_type_display <- setNames(cell_type_levels, cell_type_levels)
+cell_type_display[c("DC", "Stem cells")] <- c("Dendritic cells", "Progenitor-like cells")
+
+pal_cell_type_display <- setNames(pal_cell_type[cell_type_levels], cell_type_display[cell_type_levels])
 
 pal_gc_zone <- c(
   "Dark zone"  = "#FF8C00",

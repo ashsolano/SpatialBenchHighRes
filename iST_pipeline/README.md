@@ -124,6 +124,7 @@ feeding data into the manuscript figure scripts.
 | `cell_composition.R` | Cell type proportions across segmentation methods |
 | `de_concordance.R` | DE gene list overlap and log-fold-change concordance across methods |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
+| `cell_type_embedding.R` | Per-platform UMAP coordinates and average silhouette width of cell types |
 
 ### 04 — Manuscript figures
 
@@ -136,7 +137,7 @@ Assembles publication-ready figures (1–5) from benchmarking outputs.
 | `fig2_background.R` | Figure 2: background/signal panels (background counts, Moran's I, FDR, probe rank-curves) |
 | `fig2_gene_comparison.R` | Figure 2: gene comparison panels (pseudobulk MDS, average-expression scatter) |
 | `fig3.R` | Figure 3: segmentation quality (metric boxplots, UMAP, composition, MECR, purity) |
-| `fig4.R` | Figure 4: DE concordance across methods (in development) |
+| `fig4.R` | Figure 4: cell type UMAPs and average silhouette width per platform (requires scattermore) |
 | `fig5.R` | Figure 5: GC zone recovery and spatial patterns (in development) |
 
 ---
