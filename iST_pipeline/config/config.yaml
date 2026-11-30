@@ -636,3 +636,30 @@ cell_type_embedding:
     raster_pixels: 512
     vector_platforms: [snrna]
     vector_point_size: 0.25
+
+  # Cell type counts per sample (all conditions); fig4_cell_type_proportions and
+  # fig4_gc_b_proportion plot platforms x plot_conditions
+  composition:
+    platforms: [visiumhd, merscope, xenium]
+    plot_conditions: [wt, ko]
+
+  # Cell centroids (µm) for animals on platforms; pixel_platforms are in
+  # full-resolution pixels, converted with stalign.microns_per_pixel.
+  # dbscan: in_tissue = largest cluster per sample.
+  spatial:
+    platforms: [visiumhd, merscope, xenium]
+    animals: [wt713, ko167]
+    pixel_platforms: [visiumhd]
+    dbscan: {eps_um: 80, min_pts: 10}
+    # Display only: mirror x, then rotate anticlockwise (degrees) into the Visium HD frame
+    display:
+      merscope: {ko167: {rotate: 215}, wt713: {rotate: 282}}
+      xenium:   {ko167: {rotate: 88, mirror: true}, wt713: {rotate: 85, mirror: true}}
+    # fig4_cell_type_maps: cells shuffled with seed; scattermore (pointsize, pixels
+    # per panel); square window padded by pad; scale bar length in µm
+    map:
+      seed: 1
+      raster_pointsize: 1.2
+      raster_pixels: 700
+      pad: 0.04
+      scale_bar_um: 1000

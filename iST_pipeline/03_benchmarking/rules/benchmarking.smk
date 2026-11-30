@@ -23,6 +23,7 @@
 #   scrna.wt_ids                                 matched WT animals (709, 713)
 #   output_dir                                   results root
 #   cell_type_embedding                          platforms, objects, silhouette settings
+#   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
@@ -623,7 +624,8 @@ rule segmentation_quality:
 # Rule: cell_type_embedding
 # ---------------------------------------------------------------------------
 # UMAP coordinates and ASW of annotated cell types in the stored embedding,
-# per platform, for fig4.R.
+# cell type composition per sample, and cell centroids (µm, DBSCAN in_tissue)
+# for the spatial animals, per platform, for fig4.R.
 # Input object from config cell_type_embedding: external object or the
 # spatial_annotate output, unless overridden by config/dev_overrides.yaml
 # (--configfile); see _cell_type_embedding_inputs().
@@ -667,13 +669,16 @@ rule cell_type_embedding:
         platform = "|".join(_CTE_PLATFORMS)
     input:
         script  = "03_benchmarking/R/cell_type_embedding.R",
+        utils   = "03_benchmarking/R/utils/cell_objects.R",
         objects = _cell_type_embedding_inputs
     output:
         umap_coords = "results/03_benchmarking/cell_type_embedding/{platform}/umap_coords.rds",
         repeats     = "results/03_benchmarking/cell_type_embedding/{platform}/asw_repeats.rds",
         summary     = "results/03_benchmarking/cell_type_embedding/{platform}/asw_summary.rds",
         cluster     = "results/03_benchmarking/cell_type_embedding/{platform}/asw_cluster.rds",
-        exclusions  = "results/03_benchmarking/cell_type_embedding/{platform}/exclusions.rds"
+        exclusions  = "results/03_benchmarking/cell_type_embedding/{platform}/exclusions.rds",
+        composition = "results/03_benchmarking/cell_type_embedding/{platform}/composition.rds",
+        spatial     = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds"
     log:
         "logs/03_benchmarking/cell_type_embedding/{platform}.log"
     benchmark:

@@ -533,7 +533,8 @@ rule benchmarking_cell_type_embedding:
         expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
-                           "asw_cluster.rds", "exclusions.rds"])
+                           "asw_cluster.rds", "exclusions.rds", "composition.rds",
+                           "spatial_coords.rds"])
 
 
 rule benchmarking_all:
@@ -561,7 +562,8 @@ rule benchmarking_all:
         expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
-                           "asw_cluster.rds", "exclusions.rds"])
+                           "asw_cluster.rds", "exclusions.rds", "composition.rds",
+                           "spatial_coords.rds"])
 
 
 # ---------------------------------------------------------------------------
@@ -622,7 +624,10 @@ rule manuscript_fig3:
 rule manuscript_fig4:
     input:
         "figures/fig4/fig4_umaps.pdf",
-        "figures/fig4/fig4_asw.pdf"
+        "figures/fig4/fig4_asw.pdf",
+        "figures/fig4/fig4_cell_type_maps.pdf",
+        "figures/fig4/fig4_cell_type_proportions.pdf",
+        "figures/fig4/fig4_gc_b_proportion.pdf"
 
 
 rule manuscript_all:
@@ -658,7 +663,10 @@ rule manuscript_all:
         "figures/fig3/purity_dotplot.pdf",
         "figures/fig3/purity_heatmap.pdf",
         "figures/fig4/fig4_umaps.pdf",
-        "figures/fig4/fig4_asw.pdf"
+        "figures/fig4/fig4_asw.pdf",
+        "figures/fig4/fig4_cell_type_maps.pdf",
+        "figures/fig4/fig4_cell_type_proportions.pdf",
+        "figures/fig4/fig4_gc_b_proportion.pdf"
 
 
 # ---------------------------------------------------------------------------

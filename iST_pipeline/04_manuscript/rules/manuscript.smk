@@ -11,7 +11,7 @@
 #   config["stalign"]["matched_samples"] — aligned 8µm montage objects (fig2_qc)
 #   config["visiumhd"]["data_dir"]       — VisiumHD objects, read by fig2_qc.R via config.yaml
 #   ROI_SIZE_LABEL (Snakefile)           — ROI size suffix for fig2_qc files
-#   config["cell_type_embedding"]        — platforms and UMAP settings (fig4)
+#   config["cell_type_embedding"]        — platforms, UMAP, composition and spatial map settings (fig4)
 # Targets (Snakefile): manuscript_{fig1,fig2_qc,fig2_background,fig2_gene_comparison,fig3,fig4,all}
 
 # ---------------------------------------------------------------------------
@@ -268,7 +268,8 @@ rule fig3:
 # ---------------------------------------------------------------------------
 # Rule: fig4
 # ---------------------------------------------------------------------------
-# Panels: fig4_umaps, fig4_asw
+# Panels: fig4_umaps, fig4_asw, fig4_cell_type_maps, fig4_cell_type_proportions,
+#         fig4_gc_b_proportion
 # Each job runs its own copy of the script.
 
 rule fig4:
@@ -277,10 +278,17 @@ rule fig4:
         umap_coords = expand("results/03_benchmarking/cell_type_embedding/{platform}/umap_coords.rds",
                              platform = list(config["cell_type_embedding"]["platforms"])),
         summary     = expand("results/03_benchmarking/cell_type_embedding/{platform}/asw_summary.rds",
-                             platform = list(config["cell_type_embedding"]["platforms"]))
+                             platform = list(config["cell_type_embedding"]["platforms"])),
+        spatial     = expand("results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds",
+                             platform = config["cell_type_embedding"]["spatial"]["platforms"]),
+        composition = expand("results/03_benchmarking/cell_type_embedding/{platform}/composition.rds",
+                             platform = config["cell_type_embedding"]["composition"]["platforms"])
     output:
-        umaps = "figures/fig4/fig4_umaps.pdf",
-        asw   = "figures/fig4/fig4_asw.pdf"
+        umaps       = "figures/fig4/fig4_umaps.pdf",
+        asw         = "figures/fig4/fig4_asw.pdf",
+        maps        = "figures/fig4/fig4_cell_type_maps.pdf",
+        proportions = "figures/fig4/fig4_cell_type_proportions.pdf",
+        gc_b        = "figures/fig4/fig4_gc_b_proportion.pdf"
     log:
         "logs/04_manuscript/fig4.log"
     benchmark:

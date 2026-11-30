@@ -42,6 +42,16 @@ snakemake spatial_annotate_merscope_default --profile profiles/slurm
 snakemake xenium_binning --config bin_resolutions=[8] --profile profiles/slurm
 ```
 
+### Requirements
+
+R 4.4.1 (`module load R/4.4.1`) with the packages used by the scripts. Two are
+not in the module's site library and must be installed in the user library:
+
+| Package | Used by |
+|---|---|
+| `scattermore` | `fig2_qc.R`, `fig4.R` (rasterised point layers) |
+| `dbscan` | `fig2_qc.R`, `cell_type_embedding.R` (tissue debris removal) |
+
 ---
 
 ## Platforms and segmentation methods
@@ -124,7 +134,8 @@ feeding data into the manuscript figure scripts.
 | `cell_composition.R` | Cell type proportions across segmentation methods |
 | `de_concordance.R` | DE gene list overlap and log-fold-change concordance across methods |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
-| `cell_type_embedding.R` | Per-platform UMAP coordinates and average silhouette width of cell types |
+| `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample and cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps |
+| `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects (sourced by `cell_type_embedding.R`) |
 
 ### 04 — Manuscript figures
 
@@ -137,7 +148,7 @@ Assembles publication-ready figures (1–5) from benchmarking outputs.
 | `fig2_background.R` | Figure 2: background/signal panels (background counts, Moran's I, FDR, probe rank-curves) |
 | `fig2_gene_comparison.R` | Figure 2: gene comparison panels (pseudobulk MDS, average-expression scatter) |
 | `fig3.R` | Figure 3: segmentation quality (metric boxplots, UMAP, composition, MECR, purity) |
-| `fig4.R` | Figure 4: cell type UMAPs and average silhouette width per platform (requires scattermore) |
+| `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions and GC B cell proportion |
 | `fig5.R` | Figure 5: GC zone recovery and spatial patterns (in development) |
 
 ---
@@ -177,6 +188,9 @@ profiles/
     cell_composition.R           Cell type proportions across platforms
     de_concordance.R             DE concordance across segmentation methods
     gc_zone_recovery.R           GC zone recovery across segmentation methods
+    cell_type_embedding.R        Cell type UMAP, ASW, composition and spatial coordinates
+    utils/
+      cell_objects.R             Shared readers for annotated cell objects
   rules/
     benchmarking.smk             Snakemake rules for benchmarking targets
 04_manuscript/
@@ -186,7 +200,7 @@ profiles/
     fig2_background.R            Figure 2: background and probe quality panels
     fig2_gene_comparison.R       Figure 2: gene comparison panels
     fig3.R                       Figure 3: segmentation quality comparison
-    fig4.R                       Figure 4: DE concordance (in development)
+    fig4.R                       Figure 4: cell type embedding, spatial maps and composition
     fig5.R                       Figure 5: GC zone recovery (in development)
   rules/
     manuscript.smk               Snakemake rules for manuscript figure targets
