@@ -18,8 +18,15 @@ are controlled through `config/config.yaml`.
 # Dry-run to see what would be executed
 snakemake -n
 
-# Run (or resume) the full pipeline
+# Run (or resume) the default target: all_bin + all_cell
 snakemake --profile profiles/slurm
+
+# All binned objects (both platforms, 8 and 16 µm)
+snakemake all_bin --profile profiles/slurm
+
+# All cell-segmented objects (default, Cellpose, Proseg, Proseg v3
+# default and Cellpose; both platforms)
+snakemake all_cell --profile profiles/slurm
 
 # Run a single preprocessing target
 snakemake xenium_default --profile profiles/slurm

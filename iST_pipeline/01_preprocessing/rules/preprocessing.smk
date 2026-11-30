@@ -622,38 +622,6 @@ rule create_seurat_segmented_prosegv3_cellpose:
         """
 
 
-rule merscope_segmented_prosegv3_default:
-    input:
-        expand(
-            "results/01_preprocessing/merscope_prosegv3_default/{sample}_proseg.rds",
-            sample = config["merscope_prosegv3_default"]["samples"].keys(),
-        )
-
-
-rule merscope_segmented_prosegv3_cellpose:
-    input:
-        expand(
-            "results/01_preprocessing/merscope_prosegv3_cellpose/{sample}_proseg.rds",
-            sample = config["merscope_prosegv3_cellpose"]["samples"].keys(),
-        )
-
-
-rule xenium_segmented_prosegv3_default:
-    input:
-        expand(
-            "results/01_preprocessing/xenium_prosegv3_default/{sample}_proseg.rds",
-            sample = config["xenium_prosegv3_default"]["samples"].keys(),
-        )
-
-
-rule xenium_segmented_prosegv3_cellpose:
-    input:
-        expand(
-            "results/01_preprocessing/xenium_prosegv3_cellpose/{sample}_proseg.rds",
-            sample = config["xenium_prosegv3_cellpose"]["samples"].keys(),
-        )
-
-
 # ---------------------------------------------------------------------------
 # ROI extraction (01_preprocessing/R/compute_roi_box.R, extract_roi.R)
 # ---------------------------------------------------------------------------

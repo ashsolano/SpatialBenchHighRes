@@ -7,19 +7,48 @@ include: "04_manuscript/rules/manuscript.smk"
 include: "04_manuscript/rules/extended.smk"
 
 
-# Default target: binned objects for all platforms and resolutions
+BIN_TARGETS = [
+    f"results/01_preprocessing/{platform}_{resolution}um/{sample}_{resolution}um.rds"
+    for platform in ["xenium", "merscope"]
+    for sample in config[platform]["samples"]
+    for resolution in config["bin_resolutions"]
+]
+
+# method -> output filename suffix (all Proseg variants write {sample}_proseg.rds)
+CELL_METHODS = {
+    "default":           "default",
+    "cellpose":          "cellpose",
+    "proseg":            "proseg",
+    "prosegv3_default":  "proseg",
+    "prosegv3_cellpose": "proseg",
+}
+
+# method=default reads samples from config[platform]; other methods from config[f"{platform}_{method}"]
+CELL_TARGETS = [
+    f"results/01_preprocessing/{platform}_{method}/{sample}_{suffix}.rds"
+    for platform in ["xenium", "merscope"]
+    for method, suffix in CELL_METHODS.items()
+    for sample in config[platform if method == "default" else f"{platform}_{method}"]["samples"]
+]
+
+
+# Default target: all binned and cell-level preprocessing outputs
 rule all:
     input:
-        expand(
-            "results/01_preprocessing/xenium_{resolution}um/{sample}_{resolution}um.rds",
-            sample     = config["xenium"]["samples"],
-            resolution = config["bin_resolutions"],
-        ),
-        expand(
-            "results/01_preprocessing/merscope_{resolution}um/{sample}_{resolution}um.rds",
-            sample     = config["merscope"]["samples"],
-            resolution = config["bin_resolutions"],
-        ),
+        BIN_TARGETS,
+        CELL_TARGETS,
+
+
+# Binned objects, both platforms, all config["bin_resolutions"]
+rule all_bin:
+    input:
+        BIN_TARGETS
+
+
+# Cell-segmented objects, both platforms, every method in CELL_METHODS
+rule all_cell:
+    input:
+        CELL_TARGETS
 
 
 # 01_preprocessing targets, one per platform x method (e.g. snakemake xenium_binning).
@@ -150,6 +179,38 @@ rule merscope_proseg:
         expand(
             "results/01_preprocessing/merscope_proseg/{sample}_proseg.rds",
             sample = config["merscope_proseg"]["samples"],
+        )
+
+
+rule xenium_prosegv3_default:
+    input:
+        expand(
+            "results/01_preprocessing/xenium_prosegv3_default/{sample}_proseg.rds",
+            sample = config["xenium_prosegv3_default"]["samples"].keys(),
+        )
+
+
+rule xenium_prosegv3_cellpose:
+    input:
+        expand(
+            "results/01_preprocessing/xenium_prosegv3_cellpose/{sample}_proseg.rds",
+            sample = config["xenium_prosegv3_cellpose"]["samples"].keys(),
+        )
+
+
+rule merscope_prosegv3_default:
+    input:
+        expand(
+            "results/01_preprocessing/merscope_prosegv3_default/{sample}_proseg.rds",
+            sample = config["merscope_prosegv3_default"]["samples"].keys(),
+        )
+
+
+rule merscope_prosegv3_cellpose:
+    input:
+        expand(
+            "results/01_preprocessing/merscope_prosegv3_cellpose/{sample}_proseg.rds",
+            sample = config["merscope_prosegv3_cellpose"]["samples"].keys(),
         )
 
 
