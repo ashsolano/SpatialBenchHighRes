@@ -1,4 +1,4 @@
-# Purpose: Shared readers for annotated cell objects (Seurat, SingleCellExperiment/SpatialExperiment)
+# Purpose: Shared readers for annotated cell objects (Seurat, SingleCellExperiment/SpatialExperiment): metadata, reductions, centroids, gene counts
 # Inputs:  None (function definitions only)
 # Outputs: None
 
@@ -72,4 +72,14 @@ spatial_coords <- function(obj, parts) {
   m <- obj@int_colData$spatialCoords
   if (is.null(m)) stop("No spatialCoords in object")
   tibble::tibble(cell = parts$meta$cell, x = m[, 1], y = m[, 2])
+}
+
+# Counts of genes in units (columns in object order) and unit totals: Seurat assay layer or SCE assay
+gene_counts <- function(obj, genes, assay = NULL, layer = "counts") {
+  m <- if (inherits(obj, "Seurat")) SeuratObject::LayerData(obj, assay = assay, layer = layer) else
+    SummarizedExperiment::assay(obj, layer, withDimnames = TRUE)
+  if (!identical(colnames(m), colnames(obj))) stop("Layer ", layer, " columns differ from the object's units")
+  missing_genes <- setdiff(genes, rownames(m))
+  if (length(missing_genes)) stop("Genes not measured: ", paste(missing_genes, collapse = ", "))
+  list(counts = Matrix::t(m[genes, , drop = FALSE]), total = Matrix::colSums(m))
 }

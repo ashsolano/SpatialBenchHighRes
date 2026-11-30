@@ -134,7 +134,7 @@ feeding data into the manuscript figure scripts.
 | `cell_composition.R` | Cell type proportions across segmentation methods |
 | `de_concordance.R` | DE gene list overlap and log-fold-change concordance across methods |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
-| `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample and cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps |
+| `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps, and gene detection per sample and cell type with log-normalised expression for the spatial maps |
 | `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects (sourced by `cell_type_embedding.R`) |
 
 ### 04 — Manuscript figures
@@ -148,7 +148,7 @@ Assembles publication-ready figures (1–5) from benchmarking outputs.
 | `fig2_background.R` | Figure 2: background/signal panels (background counts, Moran's I, FDR, probe rank-curves) |
 | `fig2_gene_comparison.R` | Figure 2: gene comparison panels (pseudobulk MDS, average-expression scatter) |
 | `fig3.R` | Figure 3: segmentation quality (metric boxplots, UMAP, composition, MECR, purity) |
-| `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions and GC B cell proportion |
+| `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions, GC B cell proportion, *Tbx21* spatial maps, *Tbx21*+ unit proportion and cell type composition of *Tbx21*+ units |
 | `fig5.R` | Figure 5: GC zone recovery and spatial patterns (in development) |
 
 ---
@@ -188,7 +188,7 @@ profiles/
     cell_composition.R           Cell type proportions across platforms
     de_concordance.R             DE concordance across segmentation methods
     gc_zone_recovery.R           GC zone recovery across segmentation methods
-    cell_type_embedding.R        Cell type UMAP, ASW, composition and spatial coordinates
+    cell_type_embedding.R        Cell type UMAP, ASW, composition, spatial coordinates and gene expression
     utils/
       cell_objects.R             Shared readers for annotated cell objects
   rules/
@@ -200,7 +200,7 @@ profiles/
     fig2_background.R            Figure 2: background and probe quality panels
     fig2_gene_comparison.R       Figure 2: gene comparison panels
     fig3.R                       Figure 3: segmentation quality comparison
-    fig4.R                       Figure 4: cell type embedding, spatial maps and composition
+    fig4.R                       Figure 4: cell type embedding, spatial maps, composition and Tbx21
     fig5.R                       Figure 5: GC zone recovery (in development)
   rules/
     manuscript.smk               Snakemake rules for manuscript figure targets

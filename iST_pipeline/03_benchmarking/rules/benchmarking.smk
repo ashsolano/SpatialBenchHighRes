@@ -22,8 +22,9 @@
 #   scrna.path, scrna.sc_path                    FLEX / 3' GEX references (external)
 #   scrna.wt_ids                                 matched WT animals (709, 713)
 #   output_dir                                   results root
-#   cell_type_embedding                          platforms, objects, silhouette settings
+#   cell_type_embedding                          platforms, objects, silhouette, spatial and expression settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
+#   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
@@ -624,8 +625,9 @@ rule segmentation_quality:
 # Rule: cell_type_embedding
 # ---------------------------------------------------------------------------
 # UMAP coordinates and ASW of annotated cell types in the stored embedding,
-# cell type composition per sample, and cell centroids (µm, DBSCAN in_tissue)
-# for the spatial animals, per platform, for fig4.R.
+# cell type composition per sample, cell centroids (µm, DBSCAN in_tissue)
+# for the spatial animals, and gene detection per sample x cell type plus
+# log-normalised expression for the spatial animals, per platform, for fig4.R.
 # Input object from config cell_type_embedding: external object or the
 # spatial_annotate output, unless overridden by config/dev_overrides.yaml
 # (--configfile); see _cell_type_embedding_inputs().
@@ -678,7 +680,9 @@ rule cell_type_embedding:
         cluster     = "results/03_benchmarking/cell_type_embedding/{platform}/asw_cluster.rds",
         exclusions  = "results/03_benchmarking/cell_type_embedding/{platform}/exclusions.rds",
         composition = "results/03_benchmarking/cell_type_embedding/{platform}/composition.rds",
-        spatial     = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds"
+        spatial     = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds",
+        detection   = "results/03_benchmarking/cell_type_embedding/{platform}/gene_detection.rds",
+        expression  = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_expression.rds"
     log:
         "logs/03_benchmarking/cell_type_embedding/{platform}.log"
     benchmark:

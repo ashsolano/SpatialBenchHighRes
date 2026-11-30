@@ -534,7 +534,7 @@ rule benchmarking_cell_type_embedding:
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
-                           "spatial_coords.rds"])
+                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"])
 
 
 rule benchmarking_all:
@@ -563,7 +563,7 @@ rule benchmarking_all:
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
-                           "spatial_coords.rds"])
+                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"])
 
 
 # ---------------------------------------------------------------------------
@@ -627,7 +627,10 @@ rule manuscript_fig4:
         "figures/fig4/fig4_asw.pdf",
         "figures/fig4/fig4_cell_type_maps.pdf",
         "figures/fig4/fig4_cell_type_proportions.pdf",
-        "figures/fig4/fig4_gc_b_proportion.pdf"
+        "figures/fig4/fig4_gc_b_proportion.pdf",
+        "figures/fig4/fig4_tbx21_maps.pdf",
+        "figures/fig4/fig4_tbx21_proportion.pdf",
+        "figures/fig4/fig4_tbx21_cell_types.pdf"
 
 
 rule manuscript_all:
@@ -666,7 +669,10 @@ rule manuscript_all:
         "figures/fig4/fig4_asw.pdf",
         "figures/fig4/fig4_cell_type_maps.pdf",
         "figures/fig4/fig4_cell_type_proportions.pdf",
-        "figures/fig4/fig4_gc_b_proportion.pdf"
+        "figures/fig4/fig4_gc_b_proportion.pdf",
+        "figures/fig4/fig4_tbx21_maps.pdf",
+        "figures/fig4/fig4_tbx21_proportion.pdf",
+        "figures/fig4/fig4_tbx21_cell_types.pdf"
 
 
 # ---------------------------------------------------------------------------

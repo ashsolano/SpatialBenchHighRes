@@ -1,6 +1,6 @@
-# Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions and GC B cell proportion
+# Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion and Tbx21 maps, detection and Tbx21+ composition
 # Inputs:  config/config.yaml (cell_type_embedding), results/03_benchmarking/cell_type_embedding/{platform}/
-# Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion}.pdf
+# Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types}.pdf
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -226,3 +226,108 @@ p_gc <- ggplot(gc_df, aes(condition, pct)) +
 ggsave(file.path(opt$out_dir, "fig4_gc_b_proportion.pdf"), p_gc,
        width = 55, height = 40, units = "mm", device = cairo_pdf, bg = "transparent")
 message("Saved: fig4_gc_b_proportion.pdf")
+
+# ---- fig4_tbx21_maps ----
+ex <- cte$expression
+emap <- ex$map
+pow_trans <- function(p) scales::trans_new(paste0("pow-", p), \(x) x^p, \(x) x^(1 / p), domain = c(0, Inf))
+
+expr_maps <- read_platforms("spatial_expression.rds", ex$platforms) |>
+  inner_join(select(maps, cell, x, y, platform, animal), by = "cell", relationship = "one-to-one")
+n_map_cells <- sum(maps$platform %in% label_of(ex$platforms))
+if (nrow(expr_maps) != n_map_cells) stop(n_map_cells - nrow(expr_maps), " mapped cells have no expression")
+
+# One row per platform with its own colour limit; detected units drawn in ascending expression
+expr_map_row <- function(key, first) {
+  d <- filter(expr_maps, platform == label_of(key))
+  pos <- d |> filter(counts >= ex$min_count) |> arrange(logexpr)
+  upper <- unname(quantile(pos$logexpr, emap$upper_q))
+  label <- tibble::tibble(animal = factor(levels(d$animal)[1], levels(d$animal)))
+  ggplot(d, aes(x, y)) +
+    geom_scattermore(colour = emap$zero_colour, alpha = emap$zero_alpha,
+                     pointsize = map_cfg$raster_pointsize, pixels = rep(map_cfg$raster_pixels, 2)) +
+    geom_scattermore(data = pos, aes(colour = logexpr),
+                     pointsize = emap$pointsize[[key]], pixels = rep(map_cfg$raster_pixels, 2)) +
+    geom_segment(data = bar, aes(x = x, xend = xend, y = y, yend = yend), colour = "white", linewidth = 0.4) +
+    geom_text(data = label, aes(x = -half * 0.92, y = half * 0.92), label = ex$gene, fontface = "italic",
+              colour = "white", size = 6 / .pt, hjust = 0, vjust = 1, family = "Arial") +
+    facet_grid(platform ~ animal, switch = "y") +
+    scale_colour_gradientn(colours = unlist(emap$colours), values = unlist(emap$values), limits = c(0, upper),
+                           breaks = c(0, upper), labels = c("0", sprintf("%.1f", upper)),
+                           oob = scales::squish, transform = pow_trans(emap$power),
+                           name = "Log-normalised\nexpression") +
+    guides(colour = guide_colourbar(barwidth = unit(2, "mm"), barheight = unit(15, "mm"), ticks.colour = "black")) +
+    coord_fixed(xlim = c(-half, half), ylim = c(-half, half), expand = FALSE) +
+    theme_sb() +
+    theme(
+      axis.text          = element_blank(),
+      axis.ticks         = element_blank(),
+      axis.title         = element_blank(),
+      panel.background   = element_rect(fill = "black", colour = NA),
+      panel.border       = element_blank(),
+      plot.background    = element_blank(),
+      strip.background   = element_rect(colour = "black", fill = "white"),
+      strip.placement    = "outside",
+      panel.spacing      = unit(1, "mm"),
+      strip.text.x       = if (first) element_text() else element_blank(),
+      strip.background.x = if (first) element_rect(colour = "black", fill = "white") else element_blank()
+    )
+}
+
+p_tbx21_maps <- wrap_plots(imap(unlist(ex$platforms), \(k, i) expr_map_row(k, i == 1)), ncol = 1)
+
+ggsave(file.path(opt$out_dir, "fig4_tbx21_maps.pdf"), p_tbx21_maps,
+       width = 95, height = 105, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_tbx21_maps.pdf")
+
+# ---- fig4_tbx21_proportion ----
+detection <- read_platforms("gene_detection.rds", ex$platforms) |>
+  filter(condition %in% conditions) |>
+  mutate(platform = factor(platform, label_of(ex$platforms)))
+
+tbx21_pct <- detection |>
+  summarise(pct = 100 * sum(n_detected) / sum(n), .by = c(platform, sample_name, animal_id, condition)) |>
+  mutate(condition = factor(condition, conditions))
+tbx21_pct_mean <- summarise(tbx21_pct, pct = mean(pct), .by = c(platform, condition))
+
+set.seed(1)
+p_tbx21_pct <- ggplot(tbx21_pct, aes(platform, pct, fill = condition)) +
+  geom_col(data = tbx21_pct_mean, position = position_dodge(width = 0.8), width = 0.65) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.12, jitter.height = 0, dodge.width = 0.8),
+             shape = 21, colour = "black", size = 0.9, stroke = 0.25, alpha = 0.7) +
+  scale_fill_manual(values = pal_condition, breaks = conditions, labels = condition_labels[conditions]) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.05))) +
+  labs(x = NULL, y = bquote("Units expressing " * italic(.(ex$gene)) * "(%)"), fill = "Group") +
+  theme_sb() +
+  theme_fig4 +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "top", legend.key.size = unit(3, "mm"))
+
+ggsave(file.path(opt$out_dir, "fig4_tbx21_proportion.pdf"), p_tbx21_pct,
+       width = 45, height = 45, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_tbx21_proportion.pdf")
+
+# ---- fig4_tbx21_cell_types ----
+unknown <- setdiff(detection$cell_type, cell_type_levels)
+if (length(unknown)) stop("Cell types without a palette entry: ", paste(unknown, collapse = ", "))
+
+# Mean over animals of each animal's cell type composition of detected units
+tbx21_comp <- detection |>
+  mutate(prop = n_detected / sum(n_detected), .by = c(platform, sample_name)) |>
+  summarise(pct = 100 * mean(prop), .by = c(platform, condition, cell_type)) |>
+  mutate(cell_type = factor(cell_type_display[cell_type], cell_type_display[cell_type_levels]),
+         condition = factor(condition, rev(conditions)))
+
+p_tbx21_comp <- ggplot(tbx21_comp, aes(pct, condition, fill = cell_type)) +
+  geom_col(width = 0.75) +
+  facet_grid(platform ~ .) +
+  scale_fill_manual(values = pal_cell_type_display, guide = "none") +
+  scale_y_discrete(labels = condition_labels) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.02))) +
+  labs(x = bquote("Composition of " * italic(.(ex$gene)) * "+ units (%)"), y = NULL) +
+  theme_sb() +
+  theme_fig4
+
+ggsave(file.path(opt$out_dir, "fig4_tbx21_cell_types.pdf"), p_tbx21_comp,
+       width = 50, height = 65, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_tbx21_cell_types.pdf")

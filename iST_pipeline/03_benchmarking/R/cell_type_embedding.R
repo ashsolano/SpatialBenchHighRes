@@ -1,6 +1,6 @@
-# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample and cell centroids (µm) for one platform
-# Inputs:  config/config.yaml (cell_type_embedding, stalign), annotated object for --platform
-# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords}.rds
+# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm) and gene detection/expression for one platform
+# Inputs:  config/config.yaml (cell_type_embedding, stalign, spatial_analysis.scale_factor), annotated object for --platform
+# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gene_detection,spatial_expression}.rds
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -32,6 +32,8 @@ msg <- function(...) message(format(Sys.time(), "%H:%M:%S "), ...)
 p <- platform_settings(cfg, opt$platform)
 spt <- cte$spatial
 is_spatial <- opt$platform %in% unlist(spt$platforms)
+ex <- cte$expression
+has_expression <- opt$platform %in% unlist(ex$platforms)
 msg("platform: ", p$label, "; object: ", p$object)
 
 # ---- Loading ----
@@ -40,6 +42,7 @@ read_cell_object <- function(p) {
   obj <- read_object(p$object, n_threads)
   parts <- object_parts(obj, p$columns, own_reductions, p$filter_col)
   coords <- if (is_spatial) spatial_coords(obj, parts)
+  gene_ct <- if (has_expression) gene_counts(obj, ex$gene, p$expression$assay, p$expression$counts)
   rm(obj); gc()
   if (!is.null(p$filter_col)) msg(p$filter_col, " removes ", sum(!parts$keep), " of ", length(parts$keep), " cells")
   meta <- tidy_meta(parts$meta[parts$keep, ], p, cte$gc_labels, cte$drop_labels)
@@ -52,7 +55,11 @@ read_cell_object <- function(p) {
   emb <- parts$reductions[[p$reductions$embedding]]
   missing_cells <- setdiff(meta$cell, rownames(emb))
   if (length(missing_cells)) stop(length(missing_cells), " cells have no embedding")
-  list(meta = meta, coords = coords,
+  idx <- match(meta$cell, parts$meta$cell)
+  expression <- if (has_expression) {
+    tibble(cell = meta$cell, counts = as.numeric(gene_ct$counts[idx, ex$gene]), total = gene_ct$total[idx])
+  }
+  list(meta = meta, coords = coords, expression = expression,
        embedding = emb[meta$cell, , drop = FALSE],
        umap = parts$reductions[[p$reductions$umap]][meta$cell, 1:2, drop = FALSE])
 }
@@ -162,4 +169,26 @@ if (is_spatial) {
   print(as.data.frame(summarise(spatial, n = n(), removed = sum(!in_tissue), .by = sample_name)))
 }
 saveRDS(spatial, file.path(opt$out_dir, "spatial_coords.rds"))
+
+# ---- Gene detection and expression ----
+# Detected: counts >= min_count; logexpr: log1p(count / unit total * scale_factor)
+# Empty tables for platforms without expression
+gene_detection <- tibble()
+spatial_expression <- tibble()
+if (has_expression) {
+  expr <- dat$meta |>
+    left_join(dat$expression, by = "cell", relationship = "one-to-one") |>
+    mutate(detected = counts >= ex$min_count)
+  gene_detection <- expr |>
+    summarise(n = n(), n_detected = sum(detected), .by = c(sample_name, condition, animal_id, cell_type)) |>
+    tidyr::complete(tidyr::nesting(sample_name, condition, animal_id), cell_type, fill = list(n = 0L, n_detected = 0L)) |>
+    mutate(gene = ex$gene, .before = 1) |>
+    add_platform()
+  spatial_expression <- expr |>
+    filter(animal_id %in% spt$animals) |>
+    transmute(cell, counts, logexpr = log1p(counts / total * cfg$spatial_analysis$scale_factor))
+  print(as.data.frame(summarise(gene_detection, pct_detected = 100 * sum(n_detected) / sum(n), .by = sample_name)))
+}
+saveRDS(gene_detection, file.path(opt$out_dir, "gene_detection.rds"))
+saveRDS(spatial_expression, file.path(opt$out_dir, "spatial_expression.rds"))
 msg("done")

@@ -602,18 +602,21 @@ cell_type_embedding:
         hd_wt_8um_709: batch33_709
         hd_wt_8um_713: batch33_713
       reductions: {embedding: PCA_M0_lam0.2, umap: UMAP}
+      expression: {counts: counts}
     merscope:
       label: MERSCOPE
       key: MERSCOPE
       method: merscope_cellpose
       columns: {cell_type: cell_type, sample_name: sample_name, condition: condition, animal_id: animal_id}
       reductions: {embedding: h_sampleid, umap: umap_harmony}
+      expression: {assay: Vizgen, counts: counts}
     xenium:
       label: Xenium
       key: Xenium
       method: xenium_default
       columns: {cell_type: cell_type, sample_name: sample_name, condition: condition, animal_id: animal_id}
       reductions: {embedding: h_sampleid, umap: umap_harmony}
+      expression: {assay: Xenium, counts: counts}
 
   gc_labels: ["Dark zone", "Light zone", "Germinal centre (unassigned)"]
   drop_labels: ["Unannotated"]
@@ -663,3 +666,22 @@ cell_type_embedding:
       raster_pixels: 700
       pad: 0.04
       scale_bar_um: 1000
+
+  # Gene on platforms (counts layer of platforms.*.expression): units with counts >= min_count
+  # are detected; log-normalised = log1p(count / unit total * spatial_analysis.scale_factor).
+  # fig4_tbx21_proportion and fig4_tbx21_cell_types plot composition.plot_conditions
+  expression:
+    gene: Tbx21
+    platforms: [visiumhd, merscope, xenium]
+    min_count: 1
+    # fig4_tbx21_maps: spatial.map geometry; detected units drawn over zero units in ascending
+    # order with pointsize per platform; colour limit 0 to quantile upper_q of detected units
+    # per platform; gradient colours at values on power-transformed expression
+    map:
+      zero_colour: "#c9ccd1"
+      zero_alpha: 0.65
+      pointsize: {visiumhd: 2.2, merscope: 1.8, xenium: 1.8}
+      upper_q: 0.95
+      power: 0.7
+      colours: ["#b39ddb", "#7e57c2", "#4527a0"]
+      values: [0, 0.6, 1]
