@@ -1,5 +1,5 @@
-# Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion and Tbx21 maps, detection and Tbx21+ composition
-# Inputs:  config/config.yaml (cell_type_embedding), results/03_benchmarking/cell_type_embedding/{platform}/
+# Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion, Tbx21 spatial maps, % Tbx21+ units and cell type composition of Tbx21+ units
+# Inputs:  config/config.yaml (cell_type_embedding), results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,asw_summary,spatial_coords,composition,gene_detection,spatial_expression}.rds
 # Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types}.pdf
 
 suppressPackageStartupMessages({

@@ -42,16 +42,6 @@ snakemake spatial_annotate_merscope_default --profile profiles/slurm
 snakemake xenium_binning --config bin_resolutions=[8] --profile profiles/slurm
 ```
 
-### Requirements
-
-R 4.4.1 (`module load R/4.4.1`) with the packages used by the scripts. Two are
-not in the module's site library and must be installed in the user library:
-
-| Package | Used by |
-|---|---|
-| `scattermore` | `fig2_qc.R`, `fig4.R` (rasterised point layers) |
-| `dbscan` | `fig2_qc.R`, `cell_type_embedding.R` (tissue debris removal) |
-
 ---
 
 ## Platforms and segmentation methods
@@ -135,7 +125,7 @@ feeding data into the manuscript figure scripts.
 | `de_concordance.R` | DE gene list overlap and log-fold-change concordance across methods |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
 | `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps, and gene detection per sample and cell type with log-normalised expression for the spatial maps |
-| `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects (sourced by `cell_type_embedding.R`) |
+| `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R`) |
 
 ### 04 — Manuscript figures
 
@@ -190,7 +180,7 @@ profiles/
     gc_zone_recovery.R           GC zone recovery across segmentation methods
     cell_type_embedding.R        Cell type UMAP, ASW, composition, spatial coordinates and gene expression
     utils/
-      cell_objects.R             Shared readers for annotated cell objects
+      cell_objects.R             Shared readers for annotated cell objects (incl. gene counts)
   rules/
     benchmarking.smk             Snakemake rules for benchmarking targets
 04_manuscript/
