@@ -1,6 +1,6 @@
-# Purpose: Cross-platform pseudobulk DE: top tables and TREAT for every platform, cell type and contrast; log2 FC concordance between platform pairs and between contrast pairs within a platform; Tbet reference signature
-# Inputs:  config/config.yaml (de_concordance, cell_type_embedding labels), pseudobulk_de/de_results.rds per imaging method, Visium HD fits, Tbet reference DE table
-# Outputs: --out_dir/{de_tables,treat,logfc_pairs,concordance,contrast_pairs,contrast_concordance,tbet_signature}.rds
+# Purpose: Cross-platform pseudobulk DE: top tables and TREAT; log2 FC concordance between platforms, contrasts, and cell-segmented vs binned units; Tbet reference signature and its ROAST
+# Inputs:  config/config.yaml (de_concordance, pseudobulk_de contrasts, cell_type_embedding labels), pseudobulk_de/{de_results,voom,replicates}.rds per imaging method (cells, bins), Visium HD fits, Tbet reference DE table
+# Outputs: --out_dir/{de_tables,treat,logfc_pairs,concordance,contrast_pairs,contrast_concordance,tbet_signature,bins_de_tables,bins_pairs,bins_concordance,bins_composition,bins_de_counts,roast}.rds, roast.csv
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -120,6 +120,56 @@ tbet_signature <- readr::read_csv(ts$file, show_col_types = FALSE) |>
 message("Tbet signature: ", nrow(tbet_signature), " genes; on panels: ",
         paste(names(panel_genes), map_int(names(panel_genes), \(p) sum(tbet_signature[[p]])), collapse = ", "))
 
+# ---- Imaging pseudobulk outputs per unit: cell-segmented (x) and 8 um bins (y) ----
+imaging <- names(dc$bins$methods)
+unit_methods <- tibble(platform = rep(labels[imaging], each = 2), units = rep(c("cells", "bins"), length(imaging)),
+                       method = unlist(map(imaging, \(k) c(dc$platforms[[k]]$method, dc$bins$methods[[k]]))))
+read_pb <- function(method, file) readRDS(file.path(cfg$output_dir, "02_spatial_analysis", method, "pseudobulk_de", file))
+by_unit <- function(fn) pmap_dfr(unit_methods, \(platform, units, method) fn(method) |>
+                                   mutate(platform = platform, units = units, .before = 1))
+
+bins_de_tables <- by_unit(\(method) imap_dfr(read_pb(method, "de_results.rds"), \(fit, ct) {
+  map_dfr(colnames(fit$coefficients), \(con) {
+    topTable(fit, coef = con, number = Inf, sort.by = "none", confint = dc$ci_level)[de_cols] |>
+      as_tibble() |>
+      mutate(cell_type = ct, contrast = con, gene = rownames(fit$coefficients), .before = 1)
+  })
+}))
+bins_pairs <- map_dfr(unlist(dc$bins$contrasts), \(con) {
+  d <- filter(bins_de_tables, contrast == con) |> select(platform, units, cell_type, gene, logFC, adj.P.Val)
+  inner_join(filter(d, units == "cells"), filter(d, units == "bins"),
+             by = c("platform", "cell_type", "gene"), suffix = c("_x", "_y")) |>
+    pair_status() |>
+    transmute(contrast = con, platform, cell_type, gene, logFC_x, logFC_y, de_x, de_y, de_status)
+})
+bins_concordance <- concordance_by_genes(bins_pairs, by = c("contrast", "platform", "cell_type"))
+print(filter(bins_concordance, cell_type %in% unlist(dc$plot$cell_types)), n = Inf)
+bins_composition <- by_unit(\(method) {
+  read_pb(method, "replicates.rds") |>
+    summarise(n = sum(n_cells), .by = c(animal_id, condition, cell_type)) |>
+    mutate(pct = 100 * n / sum(n), .by = animal_id)
+})
+bins_de_counts <- bins_de_tables |>
+  summarise(n_genes = n(), n_up = sum(adj.P.Val < dc$fdr & logFC > 0), n_down = sum(adj.P.Val < dc$fdr & logFC < 0),
+            .by = c(platform, units, contrast, cell_type))
+
+# ---- Tbet signature ROAST: signature genes in each fit, weighted by the signature t ----
+rs <- dc$roast
+roast_one <- function(v, con) {
+  idx <- which(rownames(v) %in% tbet_signature$gene)
+  contrast <- makeContrasts(contrasts = paste(cfg$pseudobulk_de$contrasts[[con]], collapse = " - "), levels = v$design)[, 1]
+  set.seed(rs$seed)
+  r <- roast(v, index = idx, design = v$design, contrast = contrast, nrot = rs$nrot,
+             gene.weights = tbet_signature$t[match(rownames(v)[idx], tbet_signature$gene)])
+  as_tibble(r$p.value, rownames = "direction") |>
+    mutate(n_genes = r$ngenes.in.set, genes = paste(rownames(v)[idx], collapse = ","))
+}
+roast_results <- by_unit(\(method) imap_dfr(read_pb(method, "voom.rds"), \(v, ct) {
+  map_dfr(unlist(rs$contrasts), \(con) roast_one(v, con) |> mutate(cell_type = ct, contrast = con, .before = 1))
+})) |>
+  mutate(FDR = p.adjust(P.Value, "BH"), .by = c(platform, units, contrast, direction), .after = P.Value)
+print(filter(roast_results, direction == "Up") |> select(-genes), n = Inf)
+
 saveRDS(de_tables, file.path(opt$out_dir, "de_tables.rds"))
 saveRDS(treat, file.path(opt$out_dir, "treat.rds"))
 saveRDS(logfc_pairs, file.path(opt$out_dir, "logfc_pairs.rds"))
@@ -127,4 +177,11 @@ saveRDS(concordance, file.path(opt$out_dir, "concordance.rds"))
 saveRDS(contrast_pairs, file.path(opt$out_dir, "contrast_pairs.rds"))
 saveRDS(contrast_concordance, file.path(opt$out_dir, "contrast_concordance.rds"))
 saveRDS(tbet_signature, file.path(opt$out_dir, "tbet_signature.rds"))
+saveRDS(bins_de_tables, file.path(opt$out_dir, "bins_de_tables.rds"))
+saveRDS(bins_pairs, file.path(opt$out_dir, "bins_pairs.rds"))
+saveRDS(bins_concordance, file.path(opt$out_dir, "bins_concordance.rds"))
+saveRDS(bins_composition, file.path(opt$out_dir, "bins_composition.rds"))
+saveRDS(bins_de_counts, file.path(opt$out_dir, "bins_de_counts.rds"))
+saveRDS(roast_results, file.path(opt$out_dir, "roast.rds"))
+readr::write_csv(roast_results, file.path(opt$out_dir, "roast.csv"))
 message("Saved de_concordance outputs to ", opt$out_dir)

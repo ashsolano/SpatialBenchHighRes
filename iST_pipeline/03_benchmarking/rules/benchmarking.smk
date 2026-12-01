@@ -13,7 +13,7 @@
 #   probe_rank           MERSCOPE + Xenium, 8µm
 #   gene_comparison      all platforms, 8µm -> variance_partition
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
-#   de_concordance       pseudobulk_de fits (MERSCOPE, Xenium) + Visium HD fits and Tbet reference DE table (external)
+#   de_concordance       pseudobulk_de outputs (MERSCOPE, Xenium; cells and 8um bins) + Visium HD fits and Tbet reference DE table (external)
 #
 # Config keys used:
 #   visiumhd.data_dir, visiumhd.samples          VisiumHD objects (external) and mapping
@@ -26,7 +26,7 @@
 #   cell_type_embedding                          platforms, objects, silhouette, spatial and expression settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
-#   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature
+#   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature, binned methods, ROAST
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
@@ -720,9 +720,10 @@ rule cell_type_embedding:
 # Top tables (with CIs) and TREAT for every platform, cell type and contrast;
 # log2 FC concordance (r, directional concordance) between platform pairs and
 # between contrast pairs within a platform; Tbet reference signature with panel
-# membership. For fig4.R and the fig4ext_de_* extended figures.
-# Imaging fits from spatial_de_pseudobulk; Visium HD fits and the Tbet reference
-# DE table are external.
+# membership and its ROAST (imaging cells and bins); cell-segmented vs 8um
+# binned DE, concordance and composition. For fig4.R and the fig4ext_de_*
+# extended figures. Imaging outputs from spatial_de_pseudobulk; Visium HD fits
+# and the Tbet reference DE table are external.
 
 def _de_concordance_inputs(wildcards):
     """Pseudobulk fits per imaging method and the Visium HD fits."""
@@ -732,10 +733,21 @@ def _de_concordance_inputs(wildcards):
     ]
 
 
+def _de_concordance_pseudobulk(wildcards):
+    """voom and replicates for every imaging method; fits for the binned methods."""
+    dc = config["de_concordance"]
+    cells = [p["method"] for p in dc["platforms"].values() if "method" in p]
+    bins = list(dc["bins"]["methods"].values())
+    out = [f"results/02_spatial_analysis/{m}/pseudobulk_de/{f}.rds"
+           for m in cells + bins for f in ("voom", "replicates")]
+    return out + [f"results/02_spatial_analysis/{m}/pseudobulk_de/de_results.rds" for m in bins]
+
+
 rule de_concordance:
     input:
         script         = "03_benchmarking/R/de_concordance.R",
         fits           = _de_concordance_inputs,
+        pseudobulk     = _de_concordance_pseudobulk,
         tbet_signature = config["de_concordance"]["tbet_signature"]["file"]
     output:
         de_tables            = "results/03_benchmarking/de_concordance/de_tables.rds",
@@ -744,7 +756,14 @@ rule de_concordance:
         concordance          = "results/03_benchmarking/de_concordance/concordance.rds",
         contrast_pairs       = "results/03_benchmarking/de_concordance/contrast_pairs.rds",
         contrast_concordance = "results/03_benchmarking/de_concordance/contrast_concordance.rds",
-        tbet_signature       = "results/03_benchmarking/de_concordance/tbet_signature.rds"
+        tbet_signature       = "results/03_benchmarking/de_concordance/tbet_signature.rds",
+        bins_de_tables       = "results/03_benchmarking/de_concordance/bins_de_tables.rds",
+        bins_pairs           = "results/03_benchmarking/de_concordance/bins_pairs.rds",
+        bins_concordance     = "results/03_benchmarking/de_concordance/bins_concordance.rds",
+        bins_composition     = "results/03_benchmarking/de_concordance/bins_composition.rds",
+        bins_de_counts       = "results/03_benchmarking/de_concordance/bins_de_counts.rds",
+        roast                = "results/03_benchmarking/de_concordance/roast.rds",
+        roast_csv            = "results/03_benchmarking/de_concordance/roast.csv"
     log:
         "logs/03_benchmarking/de_concordance.log"
     benchmark:

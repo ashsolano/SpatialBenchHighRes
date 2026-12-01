@@ -406,6 +406,45 @@ pseudobulk_de:
 
 # ---------------------------------------------------------------------------
 annotations:
+  # Binned maps match shared_objects/{merscope,xenium}_kowtctrl_bin.rds
+  merscope_binned:
+    "1": "Macrophages"
+    "2": "Naive B cells"
+    "3": "Macrophages"
+    "4": "T cells"
+    "5": "T cells"
+    "6": "Naive B cells"
+    "7": "GC B cells"
+    "8": "Granulocytes"
+    "9": "Plasma B cells"
+    "10": "GC B cells"
+    "11": "T cells"
+    "12": "T cells"
+    "13": "Plasma B cells"
+    "14": "Macrophages"
+    "15": "Macrophages"
+    "16": "Granulocytes"
+    "17": "Macrophages"
+    "18": "Macrophages"
+    "19": "Macrophages"
+    "20": "Naive B cells"
+    "21": "NK cells"
+    "22": "Macrophages"
+  xenium_binned:
+    "1": "Macrophages"
+    "2": "Naive B cells"
+    "3": "Macrophages"
+    "4": "NK cells"
+    "5": "T cells"
+    "6": "GC B cells"
+    "7": "Plasma B cells"
+    "8": "Granulocytes"
+    "9": "Macrophages"
+    "10": "Macrophages"
+    "11": "Macrophages"
+    "12": "T cells"
+    "13": "Macrophages"
+    "14": "Naive B cells"
   xenium_default:
     "1": "Macrophages"
     "2": "NK cells"
@@ -714,6 +753,15 @@ de_concordance:
   pairs: [[visiumhd, merscope], [visiumhd, xenium], [merscope, xenium]]
   pair_contrast: KovsWt
   contrast_pairs: [[KovsWt, KovsCtrl]]
+  # Cell-segmented (platforms.*.method) vs 8 um binned pseudobulk DE per imaging platform
+  bins:
+    methods: {merscope: merscope_binned, xenium: xenium_binned}
+    contrasts: [KovsWt, KovsCtrl]
+  # Tbet signature ROAST on imaging cell and bin fits; gene weights = signature t
+  roast:
+    contrasts: [KovsWt, KovsCtrl]
+    nrot: 99999
+    seed: 2024
   tbet_signature:
     file: /vast/projects/SpatialBench/spatialbench_revisions/figure_DE_revisions/GCB-DE-D15.TbetKO_GCB.v.WT_GCB.csv
     fdr: 0.05

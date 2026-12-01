@@ -542,7 +542,9 @@ rule benchmarking_de_concordance:
     input:
         expand("results/03_benchmarking/de_concordance/{file}.rds",
                file = ["de_tables", "treat", "logfc_pairs", "concordance",
-                       "contrast_pairs", "contrast_concordance", "tbet_signature"])
+                       "contrast_pairs", "contrast_concordance", "tbet_signature",
+                       "bins_de_tables", "bins_pairs", "bins_concordance", "bins_composition",
+                       "bins_de_counts", "roast"])
 
 
 rule benchmarking_all:
@@ -574,7 +576,9 @@ rule benchmarking_all:
                            "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"]),
         expand("results/03_benchmarking/de_concordance/{file}.rds",
                file = ["de_tables", "treat", "logfc_pairs", "concordance",
-                       "contrast_pairs", "contrast_concordance", "tbet_signature"])
+                       "contrast_pairs", "contrast_concordance", "tbet_signature",
+                       "bins_de_tables", "bins_pairs", "bins_concordance", "bins_composition",
+                       "bins_de_counts", "roast"])
 
 
 # ---------------------------------------------------------------------------
@@ -748,6 +752,22 @@ rule extended_fig4ext_de_ctrl_contrasts:
                         "contrast_logfc_concordance", "contrast_effect_sizes", "contrast_treat"])
 
 
+rule extended_fig4ext_de_roast:
+    input:
+        expand("extended_figures/fig4ext_de_roast/roast_{platform}_{contrast}.{ext}",
+               platform = list(config["de_concordance"]["bins"]["methods"]),
+               contrast = [c.lower() for c in config["de_concordance"]["roast"]["contrasts"]],
+               ext      = ["csv", "pdf"]),
+        "extended_figures/fig4ext_de_roast/table_notes.txt"
+
+
+rule extended_fig4ext_de_bins:
+    input:
+        expand("extended_figures/fig4ext_de_bins/{panel}.pdf",
+               panel = ["gc_b_proportion", "de_logfc", "tbet_effect_sizes", "roast", "de_logfc_ko_ctrl",
+                        "composition", "de_counts", "fig4ext_de_bins"])
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -763,4 +783,6 @@ rule extended_all:
         "extended_figures/fig2ext_qc_spatial/tiles",
         "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf",
         rules.extended_fig4ext_de_volcano.input,
-        rules.extended_fig4ext_de_ctrl_contrasts.input
+        rules.extended_fig4ext_de_ctrl_contrasts.input,
+        rules.extended_fig4ext_de_roast.input,
+        rules.extended_fig4ext_de_bins.input

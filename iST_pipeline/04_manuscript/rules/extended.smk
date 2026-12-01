@@ -1,6 +1,7 @@
 # Rules:   fig1ext_scrna_correlation, fig2ext_background_persample,
 #          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial,
-#          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts
+#          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts,
+#          fig4ext_de_roast, fig4ext_de_bins
 # Purpose: Extended manuscript figures from pre-computed benchmarking outputs
 #          (plotting only). Extended Data numbers are mapped in CLAUDE.md.
 # Inputs:  results/03_benchmarking/scrna_correlation/correlation_by_reference.rds
@@ -9,7 +10,8 @@
 #          results/03_benchmarking/qc_metrics/metadata_combined.rds
 #          results/03_benchmarking/qc_spatial/bins_8um.rds, config/qc_spatial.yaml
 #          results/03_benchmarking/de_concordance/{logfc_pairs,concordance,de_tables,treat,
-#            contrast_pairs,contrast_concordance,tbet_signature}.rds
+#            contrast_pairs,contrast_concordance,tbet_signature,roast,bins_de_tables,
+#            bins_pairs,bins_concordance,bins_composition,bins_de_counts}.rds
 # Config keys used (fig2ext rules; fig1ext WT animals are set upstream in
 # scrna_correlation.R from config["scrna"]["wt_ids"]):
 #   config["spatial_analysis"]["merscope_samples"]       — animal columns
@@ -22,7 +24,8 @@
 #   extended_fig2ext_background, extended_fig2ext_probe_rank,
 #   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial,
 #   extended_fig4ext_de_logfc_concordance, extended_fig4ext_de_volcano,
-#   extended_fig4ext_de_ctrl_contrasts, extended_all
+#   extended_fig4ext_de_ctrl_contrasts, extended_fig4ext_de_roast,
+#   extended_fig4ext_de_bins, extended_all
 
 # ---------------------------------------------------------------------------
 # Rule: fig1ext_scrna_correlation
@@ -376,6 +379,110 @@ rule fig4ext_de_ctrl_contrasts:
         """
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_ctrl_contrasts_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs} \
+            --de_dir  {params.de_dir}  \
+            --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_de_roast
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_tbet_effect_sizes, fig4_tbet_treat, as a gene set test
+#   of the Tbet signature genes on both imaging panels
+# Panels: one ROAST summary table (CSV and PDF) per imaging platform x contrast,
+#   cell-segmented fits; legend notes in table_notes.txt (placed manually)
+# Each job runs its own copy of the script.
+
+rule fig4ext_de_roast:
+    input:
+        script     = "04_manuscript/R/extended/fig4ext_de_roast.R",
+        palettes   = "04_manuscript/R/utils/palettes.R",       # cell_type_display
+        roast      = "results/03_benchmarking/de_concordance/roast.rds",
+        signature  = "results/03_benchmarking/de_concordance/tbet_signature.rds"
+    output:
+        tables = expand("extended_figures/fig4ext_de_roast/roast_{platform}_{contrast}.{ext}",
+                        platform = list(config["de_concordance"]["bins"]["methods"]),
+                        contrast = [c.lower() for c in config["de_concordance"]["roast"]["contrasts"]],
+                        ext      = ["csv", "pdf"]),
+        notes  = "extended_figures/fig4ext_de_roast/table_notes.txt"
+    log:
+        "logs/04_manuscript/extended/fig4ext_de_roast.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_de_roast.txt"
+    params:
+        configs    = _config_files(),
+        de_dir     = "results/03_benchmarking/de_concordance",
+        out_dir    = "extended_figures/fig4ext_de_roast",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_de_roast_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs} \
+            --de_dir  {params.de_dir}  \
+            --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_de_bins
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_gc_b_proportion, fig4_de_volcano, fig4_tbet_effect_sizes,
+#   repeated with 8um bins instead of segmented cells (MERSCOPE, Xenium)
+# Panels: GC B proportion, Tbet gene effect sizes, Tbet signature ROAST, KO vs WT
+#   and KO vs CTRL log2 FC (cells vs bins), each as a PDF and assembled (A-E);
+#   composition and DE counts as separate PDFs
+# Each job runs its own copy of the script.
+
+rule fig4ext_de_bins:
+    input:
+        script     = "04_manuscript/R/extended/fig4ext_de_bins.R",
+        helpers    = "04_manuscript/R/utils/plot_helpers.R",   # gene_labels(), theme_de, save_assembled()
+        palettes   = "04_manuscript/R/utils/palettes.R",       # pal_condition, pal_de_status, contrast_labels
+        de_tables  = "results/03_benchmarking/de_concordance/bins_de_tables.rds",
+        pairs      = "results/03_benchmarking/de_concordance/bins_pairs.rds",
+        concord    = "results/03_benchmarking/de_concordance/bins_concordance.rds",
+        compos     = "results/03_benchmarking/de_concordance/bins_composition.rds",
+        de_counts  = "results/03_benchmarking/de_concordance/bins_de_counts.rds",
+        roast      = "results/03_benchmarking/de_concordance/roast.rds"
+    output:
+        expand("extended_figures/fig4ext_de_bins/{panel}.pdf",
+               panel = ["gc_b_proportion", "de_logfc", "tbet_effect_sizes", "roast", "de_logfc_ko_ctrl",
+                        "composition", "de_counts", "fig4ext_de_bins"])
+    log:
+        "logs/04_manuscript/extended/fig4ext_de_bins.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_de_bins.txt"
+    params:
+        configs    = _config_files(),
+        de_dir     = "results/03_benchmarking/de_concordance",
+        out_dir    = "extended_figures/fig4ext_de_bins",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_de_bins_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
         Rscript --vanilla --verbose $script_copy \
             --config  {params.configs} \

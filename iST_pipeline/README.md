@@ -100,8 +100,9 @@ with cell type labels defined in `config["annotations"]`. GC B cells are
 re-embedded at higher resolution to resolve Dark Zone and Light Zone
 subpopulations, with zone assignments stored in `config["gc_zones"]`. Finally,
 limma-voom pseudobulk DE (WT, KO and CTRL animals fitted together; KO vs WT,
-KO vs CTRL and WT vs CTRL contrasts) is run per cell type on the four methods
-that include KO samples.
+KO vs CTRL and WT vs CTRL contrasts) is run per cell type on the four
+cell-segmented methods that include KO samples and on the 8 µm binned MERSCOPE
+and Xenium data (`xenium_binned`, `merscope_binned`).
 
 voom span: 0.5 for MERSCOPE and Xenium (`pseudobulk_de.voom_span`); 0.2 for the
 Visium HD fits (external, `de_concordance.platforms.visiumhd.voom_span`).
@@ -126,7 +127,7 @@ feeding data into the manuscript figure scripts.
 | `scrna_correlation.R` | Pseudobulk correlations between 10X FLEX scRNA-seq and each ST platform |
 | `segmentation_quality.R` | Segmentation metrics, UMAP embeddings, cell type composition, MECR, and purity scores |
 | `cell_composition.R` | Cell type proportions across segmentation methods |
-| `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits); KO vs WT log2 FC concordance (r, directional concordance) between platform pairs, and KO vs WT vs KO vs CTRL concordance within each imaging platform; Ly et al. (2019) Tbet reference signature (adj. P < 0.05) with imaging panel membership |
+| `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits); KO vs WT log2 FC concordance (r, directional concordance) between platform pairs, and KO vs WT vs KO vs CTRL concordance within each imaging platform; Ly et al. (2019) Tbet reference signature (adj. P < 0.05) with imaging panel membership; Tbet signature ROAST (limma::roast, signature t as gene weights) on imaging cell and bin fits; cell-segmented vs 8 µm binned DE concordance, cell type composition and DE counts |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
 | `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps, and gene detection per sample and cell type with log-normalised expression for the spatial maps |
 | `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R` and `pseudobulk_de.R`) |
@@ -205,6 +206,8 @@ profiles/
       fig4ext_de_logfc_concordance.R   Fig 4 extended: KO vs WT log2 FC per platform pair
       fig4ext_de_volcano.R             Fig 4 extended: KO vs WT volcanoes, all cell types, MERSCOPE and Xenium
       fig4ext_de_ctrl_contrasts.R      Fig 4 extended: floxed-control contrasts, Tbet signature, effect sizes, TREAT
+      fig4ext_de_roast.R               Fig 4 extended: Tbet signature ROAST tables, MERSCOPE and Xenium
+      fig4ext_de_bins.R                Fig 4 extended: cell-segmented vs 8 µm binned GC B proportion, DE and ROAST
   rules/
     manuscript.smk               Snakemake rules for manuscript figure targets
     extended.smk                 Snakemake rules for extended figure targets

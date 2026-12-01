@@ -546,7 +546,8 @@ rule spatial_merge_gc_zones:
 # ---------------------------------------------------------------------------
 # Pseudobulk limma-voom DE per cell type, all config["pseudobulk_de"] contrasts.
 # Only methods with KO samples: xenium_default, merscope_default,
-# merscope_cellpose, merscope_proseg (xenium_batch34_* have no KO samples).
+# merscope_cellpose, merscope_proseg and the 8um binned xenium_binned,
+# merscope_binned (xenium_batch34_* have no KO samples).
 # Input: annotated.rds, unless overridden by config/dev_overrides.yaml
 # (--configfile); see _pseudobulk_de_input(). Each job runs its own copy of the script.
 #
@@ -560,6 +561,8 @@ _DE_METHODS = (
     "|merscope_default"
     "|merscope_cellpose"
     "|merscope_proseg"
+    "|xenium_binned"
+    "|merscope_binned"
 )
 
 
