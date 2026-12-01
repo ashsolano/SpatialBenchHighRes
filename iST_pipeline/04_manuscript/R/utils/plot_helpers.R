@@ -1,7 +1,9 @@
 # Purpose:  Shared plotting helpers for manuscript figure scripts
-#           (scRNA-seq vs ST density scatter). Source after theme.R.
+#           (scRNA-seq vs ST density scatter; pseudobulk DE panels). Source after theme.R.
 # Inputs:   none
-# Outputs:  density_contour_bins, generate_density_plot() (in calling environment)
+# Outputs:  density_contour_bins, generate_density_plot(), de_text_mm, gene_labels(), theme_de,
+#           volcano_status_labels, volcano_data(), plot_de_volcano(), theme_plain_strips, tag_panels(),
+#           save_assembled() (in calling environment)
 
 # Contour levels per platform; fewer for Visium HD (~15-19k genes)
 density_contour_bins <- c(VisiumHD = 6, MERSCOPE = 8, Xenium = 8)
@@ -63,4 +65,76 @@ generate_density_plot <- function(expr_data, cor_value, n_genes,
       aspect.ratio    = 1,
       legend.position = "none"
     )
+}
+
+# ---- Pseudobulk DE panels ----
+de_text_mm <- 6 / .pt
+
+gene_labels <- function(data) {
+  ggrepel::geom_text_repel(data = data, aes(label = gene), size = de_text_mm, fontface = "italic",
+                           colour = "black", box.padding = 0.3, point.padding = 0.15, max.overlaps = Inf,
+                           min.segment.length = 0, segment.size = 0.25, force = 4, seed = 1)
+}
+
+theme_de <- theme(
+  panel.background = element_blank(),
+  plot.background  = element_blank(),
+  panel.grid       = element_blank(),
+  panel.border     = element_rect(colour = "black", fill = NA, linewidth = 0.4),
+  strip.background = element_rect(colour = "black", fill = "white"),
+  strip.text       = element_text(face = "bold"),
+  panel.spacing    = unit(1.5, "mm"),
+  legend.key.size  = unit(3, "mm")
+)
+
+volcano_status_labels <- c(up = "Significant (up in KO)", down = "Significant (down in KO)", ns = "Not significant")
+
+# Rows of a DE table (logFC, adj.P.Val, gene) with volcano y, DE status and highlight flag
+volcano_data <- function(d, fdr, genes) {
+  d |>
+    dplyr::mutate(neg_log_fdr = -log10(adj.P.Val),
+                  status = factor(dplyr::case_when(adj.P.Val >= fdr ~ "ns", logFC > 0 ~ "up", TRUE ~ "down"),
+                                  names(volcano_status_labels)),
+                  highlight = gene %in% genes) |>
+    dplyr::arrange(dplyr::desc(status))
+}
+
+# Volcano with highlighted genes outlined and labelled; add facets in the caller
+plot_de_volcano <- function(d, fdr, x_breaks = c(-5, 0, 5), x_lim = max(abs(d$logFC)),
+                            status_labels = volcano_status_labels, point_size = 0.5) {
+  ggplot(d, aes(logFC, neg_log_fdr)) +
+    geom_vline(xintercept = 0, linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+    geom_hline(yintercept = -log10(fdr), linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+    geom_point(aes(colour = status), size = point_size, alpha = 0.7, stroke = 0) +
+    geom_point(data = \(d) dplyr::filter(d, highlight), aes(fill = "Tbet signature genes"),
+               shape = 21, colour = "black", size = 1.4, stroke = 0.3) +
+    gene_labels(\(d) dplyr::filter(d, highlight)) +
+    scale_colour_manual(values = c(up = "#B83227", down = "#2B6CB0", ns = "#CFCFCF"),
+                        labels = status_labels, breaks = c("up", "down", "ns"), name = "DE status") +
+    scale_fill_manual(values = "#E0A91A", name = NULL) +
+    scale_x_continuous(breaks = x_breaks) +
+    coord_cartesian(xlim = c(-x_lim, x_lim)) +
+    guides(fill = guide_legend(order = 1),
+           colour = guide_legend(order = 2, override.aes = list(size = 1.5, alpha = 1))) +
+    labs(x = expression(Log[2]~FC), y = expression(-Log[10]~FDR)) +
+    theme_sb() +
+    theme_de +
+    theme(legend.position = "bottom", legend.box = "vertical", legend.spacing.y = unit(0, "mm"),
+          legend.margin = margin(0, 0, 0, 0))
+}
+
+# ---- Assembled multi-panel figures ----
+theme_plain_strips <- theme(strip.background = element_blank())
+
+assembled_max_mm <- c(width = 180, height = 240)
+
+tag_panels <- function(p) {
+  p + plot_annotation(tag_levels = "A") &
+    theme(plot.tag = element_text(size = dims$tagsize, face = dims$tagface))
+}
+
+save_assembled <- function(p, file, width, height) {
+  stopifnot(width <= assembled_max_mm[["width"]], height <= assembled_max_mm[["height"]])
+  ggsave(file, tag_panels(p), width = width, height = height, units = "mm", device = cairo_pdf, bg = "white")
+  message("Saved: ", basename(file), " (", width, " x ", height, " mm)")
 }

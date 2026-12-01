@@ -1,7 +1,7 @@
 # Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion, Tbx21 spatial maps, % Tbx21+ units, cell type composition of Tbx21+ units, and cross-platform pseudobulk DE (volcano, Tbet gene effect sizes, Tbet gene TREAT, KO vs WT log2 FC concordance)
 # Inputs:  config/config.yaml (cell_type_embedding, de_concordance), results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,asw_summary,spatial_coords,composition,gene_detection,spatial_expression}.rds, results/03_benchmarking/de_concordance/{de_tables,treat,logfc_pairs,concordance}.rds
 # Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types,de_volcano,tbet_effect_sizes,tbet_treat,de_logfc_concordance}.pdf
-# Extended figures: fig4ext_de_logfc_concordance
+# Extended figures: fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -15,6 +15,7 @@ suppressPackageStartupMessages({
 
 source("04_manuscript/R/utils/theme.R")
 source("04_manuscript/R/utils/palettes.R")
+source("04_manuscript/R/utils/plot_helpers.R")
 
 opt <- parse_args(OptionParser(option_list = list(
   make_option("--config", type = "character", default = "config/config.yaml"),
@@ -343,7 +344,6 @@ de_platforms <- label_of(names(dc$platforms))
 pal_de_platform <- setNames(pal_muted[map_chr(cte$platforms[names(dc$platforms)], "key")], de_platforms)
 de_genes <- unlist(de_plot$genes)
 de_cell_types <- unlist(de_plot$cell_types)
-de_text_mm <- 6 / .pt
 
 read_de <- function(file) readRDS(file.path(opt$de_dir, file))
 de_panel_rows <- function(d) {
@@ -351,52 +351,12 @@ de_panel_rows <- function(d) {
     mutate(platform = factor(platform, de_platforms),
            cell_type = factor(cell_type_display[cell_type], cell_type_display[de_cell_types]))
 }
-gene_labels <- function(data) {
-  geom_text_repel(data = data, aes(label = gene), size = de_text_mm, fontface = "italic", colour = "black",
-                  box.padding = 0.3, point.padding = 0.15, max.overlaps = Inf, min.segment.length = 0,
-                  segment.size = 0.25, force = 4, seed = 1)
-}
-theme_de <- theme(
-  panel.background = element_blank(),
-  plot.background  = element_blank(),
-  panel.grid       = element_blank(),
-  panel.border     = element_rect(colour = "black", fill = NA, linewidth = 0.4),
-  strip.background = element_rect(colour = "black", fill = "white"),
-  strip.text       = element_text(face = "bold"),
-  panel.spacing    = unit(1.5, "mm"),
-  legend.key.size  = unit(3, "mm")
-)
 italic_genes <- theme(axis.text.y = element_text(face = "italic"))
 de_tables <- de_panel_rows(read_de("de_tables.rds"))
 
 # ---- fig4_de_volcano ----
-status_labels <- c(up = "Significant (up in KO)", down = "Significant (down in KO)", ns = "Not significant")
-volcano <- de_tables |>
-  mutate(neg_log_fdr = -log10(adj.P.Val),
-         status = factor(case_when(adj.P.Val >= dc$fdr ~ "ns", logFC > 0 ~ "up", TRUE ~ "down"), names(status_labels)),
-         highlight = gene %in% de_genes) |>
-  arrange(desc(status))
-x_lim <- max(abs(volcano$logFC))
-
-p_volcano <- ggplot(volcano, aes(logFC, neg_log_fdr)) +
-  geom_vline(xintercept = 0, linetype = "dotted", colour = "grey40", linewidth = 0.3) +
-  geom_hline(yintercept = -log10(dc$fdr), linetype = "dotted", colour = "grey40", linewidth = 0.3) +
-  geom_point(aes(colour = status), size = 0.5, alpha = 0.7, stroke = 0) +
-  geom_point(data = \(d) filter(d, highlight), aes(fill = "Tbet signature genes"),
-             shape = 21, colour = "black", size = 1.4, stroke = 0.3) +
-  gene_labels(\(d) filter(d, highlight)) +
-  facet_grid(cell_type ~ platform) +
-  scale_colour_manual(values = c(up = "#B83227", down = "#2B6CB0", ns = "#CFCFCF"),
-                      labels = status_labels, breaks = c("up", "down", "ns"), name = "DE status") +
-  scale_fill_manual(values = "#E0A91A", name = NULL) +
-  scale_x_continuous(breaks = c(-5, 0, 5)) +
-  coord_cartesian(xlim = c(-x_lim, x_lim)) +
-  guides(fill = guide_legend(order = 1), colour = guide_legend(order = 2, override.aes = list(size = 1.5, alpha = 1))) +
-  labs(x = expression(Log[2]~FC), y = expression(-Log[10]~FDR)) +
-  theme_sb() +
-  theme_de +
-  theme(legend.position = "bottom", legend.box = "vertical", legend.spacing.y = unit(0, "mm"),
-        legend.margin = margin(0, 0, 0, 0))
+p_volcano <- plot_de_volcano(volcano_data(de_tables, dc$fdr, de_genes), dc$fdr) +
+  facet_grid(cell_type ~ platform)
 
 ggsave(file.path(opt$out_dir, "fig4_de_volcano.pdf"), p_volcano,
        width = 90, height = 80, units = "mm", device = cairo_pdf, bg = "transparent")

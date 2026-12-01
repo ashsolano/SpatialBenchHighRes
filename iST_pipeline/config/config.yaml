@@ -713,9 +713,17 @@ de_concordance:
   treat_fc: [1, 1.1, 1.2, 1.5, 2]
   pairs: [[visiumhd, merscope], [visiumhd, xenium], [merscope, xenium]]
   pair_contrast: KovsWt
-  # fig4 DE panels: contrast, cell types, Tbet signature genes (outlined), labelled genes
+  contrast_pairs: [[KovsWt, KovsCtrl]]
+  tbet_signature:
+    file: /vast/projects/SpatialBench/spatialbench_revisions/figure_DE_revisions/GCB-DE-D15.TbetKO_GCB.v.WT_GCB.csv
+    fdr: 0.05
+  # fig4 DE panels: contrast, cell types, Tbet signature genes (outlined), labelled genes;
+  # ext_*: fig4ext cell types, platforms, and contrasts for effect sizes and TREAT
   plot:
     contrast: KovsWt
     cell_types: [Naive B cells, GC B cells]
     genes: [Tbx21, Cxcr3, Cd38, Ankrd33b, Cd72]
     label_genes: [Tbx21, Cxcr3]
+    ext_cell_types: [Naive B cells, GC B cells, Plasma B cells, T cells, NK cells, Macrophages, Granulocytes]
+    ext_platforms: [merscope, xenium]
+    ext_contrasts: [KovsCtrl, KovsWt]

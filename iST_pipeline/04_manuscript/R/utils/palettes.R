@@ -5,7 +5,8 @@
 # Inputs:   none
 # Outputs:  pal_cell_type, cell_type_levels, cell_type_display,
 #           pal_cell_type_display, pal_condition, pal_gc_zone, pal_segmentation,
-#           pal_muted_light, pal_density, de_status_levels, pal_de_status
+#           pal_muted_light, pal_density, de_status_levels, pal_de_status,
+#           contrast_labels, pal_contrast
 #           (in calling environment)
 
 # --- Density contour palette ---
@@ -72,3 +73,7 @@ pal_segmentation <- c(
 de_status_levels <- c(both = "DE in both", x = "DE in x-axis platform only",
                       y = "DE in y-axis platform only", none = "Not DE")
 pal_de_status <- setNames(c("#B83227", "#E0A91A", "#2B6CB0", "grey70"), de_status_levels)
+
+# DE contrasts: display labels and colours
+contrast_labels <- c(KovsCtrl = "KO vs CTRL", KovsWt = "KO vs WT", WtvsCtrl = "WT vs CTRL")
+pal_contrast <- setNames(c("#3F7EA6", "#4D4D4D", "#9C9C9C"), contrast_labels)

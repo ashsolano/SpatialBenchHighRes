@@ -541,7 +541,8 @@ rule benchmarking_cell_type_embedding:
 rule benchmarking_de_concordance:
     input:
         expand("results/03_benchmarking/de_concordance/{file}.rds",
-               file = ["de_tables", "treat", "logfc_pairs", "concordance"])
+               file = ["de_tables", "treat", "logfc_pairs", "concordance",
+                       "contrast_pairs", "contrast_concordance", "tbet_signature"])
 
 
 rule benchmarking_all:
@@ -572,7 +573,8 @@ rule benchmarking_all:
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
                            "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"]),
         expand("results/03_benchmarking/de_concordance/{file}.rds",
-               file = ["de_tables", "treat", "logfc_pairs", "concordance"])
+               file = ["de_tables", "treat", "logfc_pairs", "concordance",
+                       "contrast_pairs", "contrast_concordance", "tbet_signature"])
 
 
 # ---------------------------------------------------------------------------
@@ -733,6 +735,19 @@ rule extended_fig4ext_de_logfc_concordance:
         "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf"
 
 
+rule extended_fig4ext_de_volcano:
+    input:
+        expand("extended_figures/fig4ext_de_volcano/{file}.pdf",
+               file = config["de_concordance"]["plot"]["ext_platforms"] + ["fig4ext_de_volcano"])
+
+
+rule extended_fig4ext_de_ctrl_contrasts:
+    input:
+        expand("extended_figures/fig4ext_de_ctrl_contrasts/{panel}.pdf",
+               panel = ["tbet_signature_overlap", "tbet_signature_rank", "contrast_volcano",
+                        "contrast_logfc_concordance", "contrast_effect_sizes", "contrast_treat"])
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -746,4 +761,6 @@ rule extended_all:
         "extended_figures/fig2ext_qc_spatial/qc_spatial_merscope_8um.pdf",
         "extended_figures/fig2ext_qc_spatial/qc_spatial_visiumhd_8um.pdf",
         "extended_figures/fig2ext_qc_spatial/tiles",
-        "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf"
+        "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf",
+        rules.extended_fig4ext_de_volcano.input,
+        rules.extended_fig4ext_de_ctrl_contrasts.input

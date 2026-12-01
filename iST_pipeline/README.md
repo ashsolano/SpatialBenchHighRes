@@ -126,7 +126,7 @@ feeding data into the manuscript figure scripts.
 | `scrna_correlation.R` | Pseudobulk correlations between 10X FLEX scRNA-seq and each ST platform |
 | `segmentation_quality.R` | Segmentation metrics, UMAP embeddings, cell type composition, MECR, and purity scores |
 | `cell_composition.R` | Cell type proportions across segmentation methods |
-| `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits), and KO vs WT log2 FC concordance (r, directional concordance) between platform pairs |
+| `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits); KO vs WT log2 FC concordance (r, directional concordance) between platform pairs, and KO vs WT vs KO vs CTRL concordance within each imaging platform; Ly et al. (2019) Tbet reference signature (adj. P < 0.05) with imaging panel membership |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
 | `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps, and gene detection per sample and cell type with log-normalised expression for the spatial maps |
 | `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R` and `pseudobulk_de.R`) |
@@ -180,7 +180,7 @@ profiles/
     scrna_correlation.R          scRNA-seq vs ST pseudobulk correlation
     segmentation_quality.R       Segmentation metrics, UMAP, composition, MECR, purity
     cell_composition.R           Cell type proportions across platforms
-    de_concordance.R             Cross-platform DE tables, TREAT and log2 FC concordance
+    de_concordance.R             Cross-platform DE tables, TREAT, log2 FC concordance and Tbet signature
     gc_zone_recovery.R           GC zone recovery across segmentation methods
     cell_type_embedding.R        Cell type UMAP, ASW, composition, spatial coordinates and gene expression
     utils/
@@ -203,6 +203,8 @@ profiles/
       fig2ext_qc_violins.R             Fig 2 extended: QC violins
       fig2ext_qc_spatial.R             Fig 2 extended: QC spatial maps
       fig4ext_de_logfc_concordance.R   Fig 4 extended: KO vs WT log2 FC per platform pair
+      fig4ext_de_volcano.R             Fig 4 extended: KO vs WT volcanoes, all cell types, MERSCOPE and Xenium
+      fig4ext_de_ctrl_contrasts.R      Fig 4 extended: floxed-control contrasts, Tbet signature, effect sizes, TREAT
   rules/
     manuscript.smk               Snakemake rules for manuscript figure targets
     extended.smk                 Snakemake rules for extended figure targets

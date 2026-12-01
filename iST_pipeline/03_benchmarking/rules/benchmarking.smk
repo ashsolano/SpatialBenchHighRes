@@ -13,7 +13,7 @@
 #   probe_rank           MERSCOPE + Xenium, 8µm
 #   gene_comparison      all platforms, 8µm -> variance_partition
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
-#   de_concordance       pseudobulk_de fits (MERSCOPE, Xenium) + Visium HD fits (external)
+#   de_concordance       pseudobulk_de fits (MERSCOPE, Xenium) + Visium HD fits and Tbet reference DE table (external)
 #
 # Config keys used:
 #   visiumhd.data_dir, visiumhd.samples          VisiumHD objects (external) and mapping
@@ -26,7 +26,7 @@
 #   cell_type_embedding                          platforms, objects, silhouette, spatial and expression settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
-#   de_concordance                               fits per platform, TREAT thresholds, platform pairs
+#   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
@@ -717,10 +717,12 @@ rule cell_type_embedding:
 # ---------------------------------------------------------------------------
 # Rule: de_concordance
 # ---------------------------------------------------------------------------
-# Top tables (with CIs) and TREAT for every platform, cell type and contrast,
-# and log2 FC concordance (r, directional concordance) between platform pairs,
-# for fig4.R and fig4ext_de_logfc_concordance.R.
-# Imaging fits from spatial_de_pseudobulk; Visium HD fits are external.
+# Top tables (with CIs) and TREAT for every platform, cell type and contrast;
+# log2 FC concordance (r, directional concordance) between platform pairs and
+# between contrast pairs within a platform; Tbet reference signature with panel
+# membership. For fig4.R and the fig4ext_de_* extended figures.
+# Imaging fits from spatial_de_pseudobulk; Visium HD fits and the Tbet reference
+# DE table are external.
 
 def _de_concordance_inputs(wildcards):
     """Pseudobulk fits per imaging method and the Visium HD fits."""
@@ -732,13 +734,17 @@ def _de_concordance_inputs(wildcards):
 
 rule de_concordance:
     input:
-        script = "03_benchmarking/R/de_concordance.R",
-        fits   = _de_concordance_inputs
+        script         = "03_benchmarking/R/de_concordance.R",
+        fits           = _de_concordance_inputs,
+        tbet_signature = config["de_concordance"]["tbet_signature"]["file"]
     output:
-        de_tables   = "results/03_benchmarking/de_concordance/de_tables.rds",
-        treat       = "results/03_benchmarking/de_concordance/treat.rds",
-        logfc_pairs = "results/03_benchmarking/de_concordance/logfc_pairs.rds",
-        concordance = "results/03_benchmarking/de_concordance/concordance.rds"
+        de_tables            = "results/03_benchmarking/de_concordance/de_tables.rds",
+        treat                = "results/03_benchmarking/de_concordance/treat.rds",
+        logfc_pairs          = "results/03_benchmarking/de_concordance/logfc_pairs.rds",
+        concordance          = "results/03_benchmarking/de_concordance/concordance.rds",
+        contrast_pairs       = "results/03_benchmarking/de_concordance/contrast_pairs.rds",
+        contrast_concordance = "results/03_benchmarking/de_concordance/contrast_concordance.rds",
+        tbet_signature       = "results/03_benchmarking/de_concordance/tbet_signature.rds"
     log:
         "logs/03_benchmarking/de_concordance.log"
     benchmark:

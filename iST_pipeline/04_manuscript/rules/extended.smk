@@ -1,6 +1,6 @@
 # Rules:   fig1ext_scrna_correlation, fig2ext_background_persample,
 #          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial,
-#          fig4ext_de_logfc_concordance
+#          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts
 # Purpose: Extended manuscript figures from pre-computed benchmarking outputs
 #          (plotting only). Extended Data numbers are mapped in CLAUDE.md.
 # Inputs:  results/03_benchmarking/scrna_correlation/correlation_by_reference.rds
@@ -8,7 +8,8 @@
 #          results/03_benchmarking/probe_rank/{ranked_sample.rds,label_pool_genes.csv}
 #          results/03_benchmarking/qc_metrics/metadata_combined.rds
 #          results/03_benchmarking/qc_spatial/bins_8um.rds, config/qc_spatial.yaml
-#          results/03_benchmarking/de_concordance/{logfc_pairs,concordance}.rds
+#          results/03_benchmarking/de_concordance/{logfc_pairs,concordance,de_tables,treat,
+#            contrast_pairs,contrast_concordance,tbet_signature}.rds
 # Config keys used (fig2ext rules; fig1ext WT animals are set upstream in
 # scrna_correlation.R from config["scrna"]["wt_ids"]):
 #   config["spatial_analysis"]["merscope_samples"]       — animal columns
@@ -20,7 +21,8 @@
 # Targets (Snakefile): extended_fig1ext_scrna_correlation,
 #   extended_fig2ext_background, extended_fig2ext_probe_rank,
 #   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial,
-#   extended_fig4ext_de_logfc_concordance, extended_all
+#   extended_fig4ext_de_logfc_concordance, extended_fig4ext_de_volcano,
+#   extended_fig4ext_de_ctrl_contrasts, extended_all
 
 # ---------------------------------------------------------------------------
 # Rule: fig1ext_scrna_correlation
@@ -274,6 +276,106 @@ rule fig4ext_de_logfc_concordance:
         """
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_logfc_concordance_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs} \
+            --de_dir  {params.de_dir}  \
+            --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_de_volcano
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_de_volcano, extended to every cell type
+# Panels: KO vs WT volcano per imaging platform (one PDF each), cell types in
+#   columns; assembled figure with both platforms stacked (A, B)
+# Each job runs its own copy of the script.
+
+rule fig4ext_de_volcano:
+    input:
+        script    = "04_manuscript/R/extended/fig4ext_de_volcano.R",
+        helpers   = "04_manuscript/R/utils/plot_helpers.R",   # plot_de_volcano(), save_assembled()
+        palettes  = "04_manuscript/R/utils/palettes.R",       # cell_type_display
+        de_tables = "results/03_benchmarking/de_concordance/de_tables.rds"
+    output:
+        panels    = expand("extended_figures/fig4ext_de_volcano/{platform}.pdf",
+                           platform = config["de_concordance"]["plot"]["ext_platforms"]),
+        assembled = "extended_figures/fig4ext_de_volcano/fig4ext_de_volcano.pdf"
+    log:
+        "logs/04_manuscript/extended/fig4ext_de_volcano.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_de_volcano.txt"
+    params:
+        configs    = _config_files(),
+        de_dir     = "results/03_benchmarking/de_concordance",
+        out_dir    = "extended_figures/fig4ext_de_volcano",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_de_volcano_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs} \
+            --de_dir  {params.de_dir}  \
+            --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_de_ctrl_contrasts
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_de_volcano, fig4_tbet_effect_sizes, fig4_tbet_treat,
+#   with the floxed-control contrasts (KO vs CTRL, WT vs CTRL) on MERSCOPE and Xenium
+# Panels (one PDF each, sized for an A4 extended data page; assembled manually):
+#   Tbet signature panel overlap, ranked Tbet signature, contrast volcanoes,
+#   KO vs WT vs KO vs CTRL log2 FC, Tbet gene effect sizes, Tbet gene TREAT
+# Each job runs its own copy of the script.
+
+rule fig4ext_de_ctrl_contrasts:
+    input:
+        script               = "04_manuscript/R/extended/fig4ext_de_ctrl_contrasts.R",
+        helpers              = "04_manuscript/R/utils/plot_helpers.R",   # plot_de_volcano(), gene_labels()
+        palettes             = "04_manuscript/R/utils/palettes.R",       # contrast_labels, pal_contrast
+        de_tables            = "results/03_benchmarking/de_concordance/de_tables.rds",
+        treat                = "results/03_benchmarking/de_concordance/treat.rds",
+        contrast_pairs       = "results/03_benchmarking/de_concordance/contrast_pairs.rds",
+        contrast_concordance = "results/03_benchmarking/de_concordance/contrast_concordance.rds",
+        tbet_signature       = "results/03_benchmarking/de_concordance/tbet_signature.rds"
+    output:
+        expand("extended_figures/fig4ext_de_ctrl_contrasts/{panel}.pdf",
+               panel = ["tbet_signature_overlap", "tbet_signature_rank", "contrast_volcano",
+                        "contrast_logfc_concordance", "contrast_effect_sizes", "contrast_treat"])
+    log:
+        "logs/04_manuscript/extended/fig4ext_de_ctrl_contrasts.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_de_ctrl_contrasts.txt"
+    params:
+        configs    = _config_files(),
+        de_dir     = "results/03_benchmarking/de_concordance",
+        out_dir    = "extended_figures/fig4ext_de_ctrl_contrasts",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_de_ctrl_contrasts_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
         Rscript --vanilla --verbose $script_copy \
             --config  {params.configs} \
