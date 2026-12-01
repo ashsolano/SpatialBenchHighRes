@@ -544,18 +544,16 @@ rule spatial_merge_gc_zones:
 # ---------------------------------------------------------------------------
 # Rule: spatial_de_pseudobulk
 # ---------------------------------------------------------------------------
-# Pseudobulk KO vs WT differential expression per cell type using a
-# limma-voom pipeline. Only runs on methods that have KO samples:
-#   xenium_default, merscope_default, merscope_cellpose, merscope_proseg
-# xenium_batch34_* methods are excluded — that cohort has no KO samples.
+# Pseudobulk limma-voom DE per cell type, all config["pseudobulk_de"] contrasts.
+# Only methods with KO samples: xenium_default, merscope_default,
+# merscope_cellpose, merscope_proseg (xenium_batch34_* have no KO samples).
+# Input: annotated.rds, unless overridden by config/dev_overrides.yaml
+# (--configfile); see _pseudobulk_de_input(). Each job runs its own copy of the script.
 #
 # Config keys used:
-#   config["pseudobulk_de"]["assay"]          — platform -> assay name
-#   config["pseudobulk_de"]["cell_type_col"]  — cell type metadata column
-#   config["pseudobulk_de"]["condition_col"]  — condition metadata column
-#   config["pseudobulk_de"]["animal_id_col"]  — replicate ID metadata column
-#   config["pseudobulk_de"]["min_reps"]       — minimum replicates per group
-#   config["pseudobulk_de"]["contrast_name"]  — contrast coefficient name
+#   config["pseudobulk_de"] — columns, assay, conditions, contrasts, min_reps,
+#                             voom_span, ci_level, override
+#   config["output_dir"]    — annotated.rds location (read by the script)
 
 _DE_METHODS = (
     "xenium_default"
@@ -565,42 +563,49 @@ _DE_METHODS = (
 )
 
 
+def _pseudobulk_de_input(wc):
+    """Override object for the method, else its annotated.rds."""
+    override = (config["pseudobulk_de"].get("override") or {}).get(wc.method) or {}
+    return override.get("object", f"results/02_spatial_analysis/{wc.method}/annotated.rds")
+
+
 rule spatial_de_pseudobulk:
     wildcard_constraints:
         method = _DE_METHODS
     input:
-        rds = "results/02_spatial_analysis/{method}/annotated.rds"
+        script = "02_spatial_analysis/R/pseudobulk_de.R",
+        utils  = "03_benchmarking/R/utils/cell_objects.R",
+        object = _pseudobulk_de_input
     output:
-        rds = "results/02_spatial_analysis/{method}/pseudobulk_de/de_results.rds"
+        fits       = "results/02_spatial_analysis/{method}/pseudobulk_de/de_results.rds",
+        voom       = "results/02_spatial_analysis/{method}/pseudobulk_de/voom.rds",
+        top_tables = "results/02_spatial_analysis/{method}/pseudobulk_de/top_tables.rds",
+        replicates = "results/02_spatial_analysis/{method}/pseudobulk_de/replicates.rds",
+        animals    = "results/02_spatial_analysis/{method}/pseudobulk_de/animals.rds",
+        counts     = "results/02_spatial_analysis/{method}/pseudobulk_de/pseudobulk_counts.rds"
     log:
         "logs/02_spatial_analysis/{method}/pseudobulk_de.log"
     benchmark:
         "benchmarks/02_spatial_analysis/{method}/pseudobulk_de.txt"
     params:
-        assay         = lambda wc: config["pseudobulk_de"]["assay"][_platform_from_method(wc.method)],
-        cell_type_col = config["pseudobulk_de"]["cell_type_col"],
-        condition_col = config["pseudobulk_de"]["condition_col"],
-        animal_id_col = config["pseudobulk_de"]["animal_id_col"],
-        min_reps      = config["pseudobulk_de"]["min_reps"],
-        contrast_name = config["pseudobulk_de"]["contrast_name"],
+        configs    = lambda wc: _config_files(),
+        out_dir    = "results/02_spatial_analysis/{method}/pseudobulk_de",
+        script_dir = "logs/02_spatial_analysis/scripts"
     envmodules:
         "R/4.4.1"
     resources:
-        mem_mb        = 150000,
-        cpus_per_task = 4,
-        runtime       = 240,
-        partition     = "regular"
+        mem_mb          = 48000,
+        cpus_per_task   = 2,
+        runtime         = 60,
+        slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/pseudobulk_de.R \
-            --input_rds      {input.rds}               \
-            --method         {wildcards.method}        \
-            --assay          {params.assay}            \
-            --cell_type_col  {params.cell_type_col}    \
-            --condition_col  {params.condition_col}    \
-            --animal_id_col  {params.animal_id_col}    \
-            --min_reps       {params.min_reps}         \
-            --contrast_name  {params.contrast_name}    \
-            --out_file       {output.rds}              \
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/pseudobulk_de_{wildcards.method}_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs}    \
+            --method  {wildcards.method}  \
+            --out_dir {params.out_dir}    \
             > {log} 2>&1
         """

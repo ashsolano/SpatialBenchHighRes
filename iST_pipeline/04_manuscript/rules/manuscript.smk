@@ -6,12 +6,14 @@
 #          results/03_benchmarking/{gene_comparison,variance_partition}/ -> fig2_gene_comparison
 #          results/03_benchmarking/segmentation_quality/                 -> fig3
 #          results/03_benchmarking/cell_type_embedding/{platform}/       -> fig4
+#          results/03_benchmarking/de_concordance/                       -> fig4
 # Outputs: figures/fig{1,2,3,4}/*.pdf
 # Config keys used:
 #   config["stalign"]["matched_samples"] — aligned 8µm montage objects (fig2_qc)
 #   config["visiumhd"]["data_dir"]       — VisiumHD objects, read by fig2_qc.R via config.yaml
 #   ROI_SIZE_LABEL (Snakefile)           — ROI size suffix for fig2_qc files
 #   config["cell_type_embedding"]        — platforms, UMAP, composition, spatial map and expression settings (fig4)
+#   config["de_concordance"]             — DE platforms, FDR, TREAT thresholds, pairs and plot settings (fig4)
 # Targets (Snakefile): manuscript_{fig1,fig2_qc,fig2_background,fig2_gene_comparison,fig3,fig4,all}
 
 # ---------------------------------------------------------------------------
@@ -270,7 +272,8 @@ rule fig3:
 # ---------------------------------------------------------------------------
 # Panels: fig4_umaps, fig4_asw, fig4_cell_type_maps, fig4_cell_type_proportions,
 #         fig4_gc_b_proportion, fig4_tbx21_maps, fig4_tbx21_proportion,
-#         fig4_tbx21_cell_types
+#         fig4_tbx21_cell_types, fig4_de_volcano, fig4_tbet_effect_sizes,
+#         fig4_tbet_treat, fig4_de_logfc_concordance
 # Each job runs its own copy of the script.
 
 rule fig4:
@@ -287,7 +290,11 @@ rule fig4:
         detection   = expand("results/03_benchmarking/cell_type_embedding/{platform}/gene_detection.rds",
                              platform = config["cell_type_embedding"]["expression"]["platforms"]),
         expression  = expand("results/03_benchmarking/cell_type_embedding/{platform}/spatial_expression.rds",
-                             platform = config["cell_type_embedding"]["expression"]["platforms"])
+                             platform = config["cell_type_embedding"]["expression"]["platforms"]),
+        de_tables   = "results/03_benchmarking/de_concordance/de_tables.rds",
+        treat       = "results/03_benchmarking/de_concordance/treat.rds",
+        logfc_pairs = "results/03_benchmarking/de_concordance/logfc_pairs.rds",
+        concordance = "results/03_benchmarking/de_concordance/concordance.rds"
     output:
         umaps       = "figures/fig4/fig4_umaps.pdf",
         asw         = "figures/fig4/fig4_asw.pdf",
@@ -296,7 +303,11 @@ rule fig4:
         gc_b        = "figures/fig4/fig4_gc_b_proportion.pdf",
         tbx21_maps  = "figures/fig4/fig4_tbx21_maps.pdf",
         tbx21_prop  = "figures/fig4/fig4_tbx21_proportion.pdf",
-        tbx21_types = "figures/fig4/fig4_tbx21_cell_types.pdf"
+        tbx21_types = "figures/fig4/fig4_tbx21_cell_types.pdf",
+        volcano     = "figures/fig4/fig4_de_volcano.pdf",
+        effects     = "figures/fig4/fig4_tbet_effect_sizes.pdf",
+        treat       = "figures/fig4/fig4_tbet_treat.pdf",
+        de_logfc    = "figures/fig4/fig4_de_logfc_concordance.pdf"
     log:
         "logs/04_manuscript/fig4.log"
     benchmark:
@@ -304,6 +315,7 @@ rule fig4:
     params:
         configs    = _config_files(),
         input_dir  = "results/03_benchmarking/cell_type_embedding",
+        de_dir     = "results/03_benchmarking/de_concordance",
         out_dir    = "figures/fig4",
         script_dir = "logs/04_manuscript/scripts"
     envmodules:
@@ -321,6 +333,7 @@ rule fig4:
         Rscript --vanilla --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
+            --de_dir    {params.de_dir}    \
             --out_dir   {params.out_dir}   \
             > {log} 2>&1
         """

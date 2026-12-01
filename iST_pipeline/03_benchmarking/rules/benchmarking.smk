@@ -1,7 +1,7 @@
 # Purpose: Cross-platform benchmarking metrics and quality checks.
 # Rules:   dataset_summary, scrna_correlation, qc_metrics, qc_metrics_roi, qc_spatial, moransi,
 #          qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#          segmentation_quality, cell_type_embedding
+#          segmentation_quality, cell_type_embedding, de_concordance
 #
 # DAG (from 01_preprocessing binned objects; single job unless noted):
 #   dataset_summary      all platforms, all resolutions
@@ -13,6 +13,7 @@
 #   probe_rank           MERSCOPE + Xenium, 8µm
 #   gene_comparison      all platforms, 8µm -> variance_partition
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
+#   de_concordance       pseudobulk_de fits (MERSCOPE, Xenium) + Visium HD fits (external)
 #
 # Config keys used:
 #   visiumhd.data_dir, visiumhd.samples          VisiumHD objects (external) and mapping
@@ -25,10 +26,11 @@
 #   cell_type_embedding                          platforms, objects, silhouette, spatial and expression settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
+#   de_concordance                               fits per platform, TREAT thresholds, platform pairs
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#   segmentation_quality, cell_type_embedding}, benchmarking_all
+#   segmentation_quality, cell_type_embedding, de_concordance}, benchmarking_all
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -708,5 +710,57 @@ rule cell_type_embedding:
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --out_dir  {params.out_dir}     \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: de_concordance
+# ---------------------------------------------------------------------------
+# Top tables (with CIs) and TREAT for every platform, cell type and contrast,
+# and log2 FC concordance (r, directional concordance) between platform pairs,
+# for fig4.R and fig4ext_de_logfc_concordance.R.
+# Imaging fits from spatial_de_pseudobulk; Visium HD fits are external.
+
+def _de_concordance_inputs(wildcards):
+    """Pseudobulk fits per imaging method and the Visium HD fits."""
+    return [
+        p["fits"] if "fits" in p else f"results/02_spatial_analysis/{p['method']}/pseudobulk_de/de_results.rds"
+        for p in config["de_concordance"]["platforms"].values()
+    ]
+
+
+rule de_concordance:
+    input:
+        script = "03_benchmarking/R/de_concordance.R",
+        fits   = _de_concordance_inputs
+    output:
+        de_tables   = "results/03_benchmarking/de_concordance/de_tables.rds",
+        treat       = "results/03_benchmarking/de_concordance/treat.rds",
+        logfc_pairs = "results/03_benchmarking/de_concordance/logfc_pairs.rds",
+        concordance = "results/03_benchmarking/de_concordance/concordance.rds"
+    log:
+        "logs/03_benchmarking/de_concordance.log"
+    benchmark:
+        "benchmarks/03_benchmarking/de_concordance.txt"
+    params:
+        configs    = _config_files(),
+        out_dir    = "results/03_benchmarking/de_concordance",
+        script_dir = "logs/03_benchmarking/de_concordance/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 16000,
+        cpus_per_task   = 1,
+        runtime         = 30,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/de_concordance_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs} \
+            --out_dir {params.out_dir} \
             > {log} 2>&1
         """

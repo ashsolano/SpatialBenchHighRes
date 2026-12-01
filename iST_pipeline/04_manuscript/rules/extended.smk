@@ -1,5 +1,6 @@
 # Rules:   fig1ext_scrna_correlation, fig2ext_background_persample,
-#          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial
+#          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial,
+#          fig4ext_de_logfc_concordance
 # Purpose: Extended manuscript figures from pre-computed benchmarking outputs
 #          (plotting only). Extended Data numbers are mapped in CLAUDE.md.
 # Inputs:  results/03_benchmarking/scrna_correlation/correlation_by_reference.rds
@@ -7,6 +8,7 @@
 #          results/03_benchmarking/probe_rank/{ranked_sample.rds,label_pool_genes.csv}
 #          results/03_benchmarking/qc_metrics/metadata_combined.rds
 #          results/03_benchmarking/qc_spatial/bins_8um.rds, config/qc_spatial.yaml
+#          results/03_benchmarking/de_concordance/{logfc_pairs,concordance}.rds
 # Config keys used (fig2ext rules; fig1ext WT animals are set upstream in
 # scrna_correlation.R from config["scrna"]["wt_ids"]):
 #   config["spatial_analysis"]["merscope_samples"]       — animal columns
@@ -14,9 +16,11 @@
 #   config["qc_backgrounds"]["exclude_samples"]          — expected missing animals
 #   config["gene_comparison"]["animals"]                 — VisiumHD animal IDs (qc_violins, qc_spatial)
 #   config["stalign"]                                    — matched animals (qc_spatial)
+#   config["de_concordance"]                             — platforms, pairs and plot settings (fig4ext)
 # Targets (Snakefile): extended_fig1ext_scrna_correlation,
 #   extended_fig2ext_background, extended_fig2ext_probe_rank,
-#   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial, extended_all
+#   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial,
+#   extended_fig4ext_de_logfc_concordance, extended_all
 
 # ---------------------------------------------------------------------------
 # Rule: fig1ext_scrna_correlation
@@ -231,5 +235,49 @@ rule fig2ext_qc_spatial:
             --config     {input.config}     \
             --qc_spatial {input.qc_spatial} \
             --out_dir    {params.out_dir}   \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_de_logfc_concordance
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_de_logfc_concordance, per platform pair on its own
+#           axes, with DE and all-gene r / DC and all Tbet signature genes labelled
+# Panels (single PDF): rows Naive B, GC B cells; columns platform pairs
+# Each job runs its own copy of the script.
+
+rule fig4ext_de_logfc_concordance:
+    input:
+        script      = "04_manuscript/R/extended/fig4ext_de_logfc_concordance.R",
+        logfc_pairs = "results/03_benchmarking/de_concordance/logfc_pairs.rds",
+        concordance = "results/03_benchmarking/de_concordance/concordance.rds"
+    output:
+        pdf = "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf"
+    log:
+        "logs/04_manuscript/extended/fig4ext_de_logfc_concordance.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_de_logfc_concordance.txt"
+    params:
+        configs    = _config_files(),
+        de_dir     = "results/03_benchmarking/de_concordance",
+        out_dir    = "extended_figures/fig4ext_de_logfc_concordance",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_de_logfc_concordance_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config  {params.configs} \
+            --de_dir  {params.de_dir}  \
+            --out_dir {params.out_dir} \
             > {log} 2>&1
         """

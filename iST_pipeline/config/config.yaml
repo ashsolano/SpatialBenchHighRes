@@ -379,24 +379,29 @@ spatial_analysis:
 # ---------------------------------------------------------------------------
 # Pseudobulk DE parameters
 # ---------------------------------------------------------------------------
-# KO vs WT limma-voom DE run on methods listed in spatial_analysis.de_methods.
+# limma-voom DE per cell type on methods listed in spatial_analysis.de_methods.
+# Input object: results/02_spatial_analysis/{method}/annotated.rds, unless an
+#   override block (config/dev_overrides.yaml) sets object, columns, sample_values.
 # assay must match the platform's native Seurat assay name.
+# contrasts: name -> [condition, reference]; cell types need min_reps animals
+#   in every keep_conditions group.
 
 pseudobulk_de:
-  cell_type_col: cell_type
-  condition_col: condition
-  animal_id_col: animal_id
+  columns: {cell_type: cell_type, sample_name: sample_name, condition: condition, animal_id: animal_id}
+  drop_labels: [Unannotated]
   assay:
     xenium:   Xenium
     merscope: Vizgen
+  keep_conditions: [wt, ko, ctrl]
+  contrasts:
+    KovsWt:   [ko, wt]
+    KovsCtrl: [ko, ctrl]
+    WtvsCtrl: [wt, ctrl]
   min_reps: 2
-  contrast_name: KovsWt
-  keep_conditions:
-    - wt
-    - ko
-  contrast_levels:
-    - wt
-    - ko
+  voom_span:
+    xenium:   0.5
+    merscope: 0.5
+  ci_level: 0.95
 
 
 # ---------------------------------------------------------------------------
@@ -685,3 +690,32 @@ cell_type_embedding:
       power: 0.7
       colours: ["#b39ddb", "#7e57c2", "#4527a0"]
       values: [0, 0.6, 1]
+
+
+# ---------------------------------------------------------------------------
+# Cross-platform DE (de_concordance, fig4 DE panels)
+# ---------------------------------------------------------------------------
+# platforms: imaging fits from pseudobulk_de for method; Visium HD limma fits
+#   (external, targets pipeline) with cell type renames. voom_span documents the
+#   Visium HD fits and is not used.
+# TREAT at each treat_fc (fc = 1 is the moderated t-test); pairs compare
+#   pair_contrast log2 FC on shared genes, DE = adj. P < fdr.
+de_concordance:
+  platforms:
+    visiumhd:
+      fits: /vast/projects/SpatialBench/VisiumHD/Changqing/_qc_targets/objects/efits_hd_ko_wt_cut_8um
+      cell_types: {Germinal centre: GC B cells}
+      voom_span: 0.2
+    merscope: {method: merscope_cellpose}
+    xenium:   {method: xenium_default}
+  ci_level: 0.95
+  fdr: 0.05
+  treat_fc: [1, 1.1, 1.2, 1.5, 2]
+  pairs: [[visiumhd, merscope], [visiumhd, xenium], [merscope, xenium]]
+  pair_contrast: KovsWt
+  # fig4 DE panels: contrast, cell types, Tbet signature genes (outlined), labelled genes
+  plot:
+    contrast: KovsWt
+    cell_types: [Naive B cells, GC B cells]
+    genes: [Tbx21, Cxcr3, Cd38, Ankrd33b, Cd72]
+    label_genes: [Tbx21, Cxcr3]

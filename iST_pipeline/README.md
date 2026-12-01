@@ -99,8 +99,12 @@ augmentation) and Harmony batch correction. Louvain clusters are annotated
 with cell type labels defined in `config["annotations"]`. GC B cells are
 re-embedded at higher resolution to resolve Dark Zone and Light Zone
 subpopulations, with zone assignments stored in `config["gc_zones"]`. Finally,
-limma-voom pseudobulk DE (KO vs WT) is run per cell type on the four methods
+limma-voom pseudobulk DE (WT, KO and CTRL animals fitted together; KO vs WT,
+KO vs CTRL and WT vs CTRL contrasts) is run per cell type on the four methods
 that include KO samples.
+
+voom span: 0.5 for MERSCOPE and Xenium (`pseudobulk_de.voom_span`); 0.2 for the
+Visium HD fits (external, `de_concordance.platforms.visiumhd.voom_span`).
 
 Named targets follow the pattern:
 `spatial_analysis`, `spatial_annotate_all`, `spatial_subcluster_gc_all`,
@@ -122,10 +126,10 @@ feeding data into the manuscript figure scripts.
 | `scrna_correlation.R` | Pseudobulk correlations between 10X FLEX scRNA-seq and each ST platform |
 | `segmentation_quality.R` | Segmentation metrics, UMAP embeddings, cell type composition, MECR, and purity scores |
 | `cell_composition.R` | Cell type proportions across segmentation methods |
-| `de_concordance.R` | DE gene list overlap and log-fold-change concordance across methods |
+| `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits), and KO vs WT log2 FC concordance (r, directional concordance) between platform pairs |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
 | `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps, and gene detection per sample and cell type with log-normalised expression for the spatial maps |
-| `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R`) |
+| `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R` and `pseudobulk_de.R`) |
 
 ### 04 — Manuscript figures
 
@@ -138,7 +142,7 @@ Assembles publication-ready figures (1–5) from benchmarking outputs.
 | `fig2_background.R` | Figure 2: background/signal panels (background counts, Moran's I, FDR, probe rank-curves) |
 | `fig2_gene_comparison.R` | Figure 2: gene comparison panels (pseudobulk MDS, average-expression scatter) |
 | `fig3.R` | Figure 3: segmentation quality (metric boxplots, UMAP, composition, MECR, purity) |
-| `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions, GC B cell proportion, *Tbx21* spatial maps, *Tbx21*+ unit proportion and cell type composition of *Tbx21*+ units |
+| `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions, GC B cell proportion, *Tbx21* spatial maps, *Tbx21*+ unit proportion, cell type composition of *Tbx21*+ units, and pseudobulk DE (volcano, Tbet gene effect sizes and TREAT, KO vs WT log2 FC concordance between platforms) |
 | `fig5.R` | Figure 5: GC zone recovery and spatial patterns (in development) |
 
 ---
@@ -163,7 +167,7 @@ profiles/
     annotate_clusters.R          Assign cell type labels from config["annotations"]
     subcluster_gc.R              GC B cell re-embedding and subclustering
     merge_gc_zones.R             Add DZ/LZ zone labels into the full object
-    pseudobulk_de.R              limma-voom pseudobulk KO vs WT DE per cell type
+    pseudobulk_de.R              limma-voom pseudobulk DE per cell type (KO, WT, CTRL contrasts)
   rules/
     spatial_analysis.smk         Snakemake rules for all spatial analysis targets
 03_benchmarking/
@@ -176,7 +180,7 @@ profiles/
     scrna_correlation.R          scRNA-seq vs ST pseudobulk correlation
     segmentation_quality.R       Segmentation metrics, UMAP, composition, MECR, purity
     cell_composition.R           Cell type proportions across platforms
-    de_concordance.R             DE concordance across segmentation methods
+    de_concordance.R             Cross-platform DE tables, TREAT and log2 FC concordance
     gc_zone_recovery.R           GC zone recovery across segmentation methods
     cell_type_embedding.R        Cell type UMAP, ASW, composition, spatial coordinates and gene expression
     utils/
@@ -190,10 +194,18 @@ profiles/
     fig2_background.R            Figure 2: background and probe quality panels
     fig2_gene_comparison.R       Figure 2: gene comparison panels
     fig3.R                       Figure 3: segmentation quality comparison
-    fig4.R                       Figure 4: cell type embedding, spatial maps, composition and Tbx21
+    fig4.R                       Figure 4: cell type embedding, spatial maps, composition, Tbx21 and DE
     fig5.R                       Figure 5: GC zone recovery (in development)
+    extended/
+      fig1ext_scrna_correlation.R      Fig 1 extended: scRNA-seq correlation, two references
+      fig2ext_background_persample.R   Fig 2 extended: background counts and Moran's I per sample
+      fig2ext_probe_rank_persample.R   Fig 2 extended: probe rank curves per sample
+      fig2ext_qc_violins.R             Fig 2 extended: QC violins
+      fig2ext_qc_spatial.R             Fig 2 extended: QC spatial maps
+      fig4ext_de_logfc_concordance.R   Fig 4 extended: KO vs WT log2 FC per platform pair
   rules/
     manuscript.smk               Snakemake rules for manuscript figure targets
+    extended.smk                 Snakemake rules for extended figure targets
 utils/
   binning_utils.R                Shared helpers for binning workflows
   segmentation_utils.R           Shared helpers for segmentation workflows

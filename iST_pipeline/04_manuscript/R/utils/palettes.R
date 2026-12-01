@@ -5,7 +5,8 @@
 # Inputs:   none
 # Outputs:  pal_cell_type, cell_type_levels, cell_type_display,
 #           pal_cell_type_display, pal_condition, pal_gc_zone, pal_segmentation,
-#           pal_muted_light, pal_density (in calling environment)
+#           pal_muted_light, pal_density, de_status_levels, pal_de_status
+#           (in calling environment)
 
 # --- Density contour palette ---
 # Gradient endpoints from the reference SFig1 (ColorBrewer Greens / RdPu /
@@ -67,3 +68,7 @@ pal_segmentation <- c(
   "Proseg"    = "#009E73"
 )
 
+# DE status of a gene in two platforms (x and y axes of log2 FC comparisons)
+de_status_levels <- c(both = "DE in both", x = "DE in x-axis platform only",
+                      y = "DE in y-axis platform only", none = "Not DE")
+pal_de_status <- setNames(c("#B83227", "#E0A91A", "#2B6CB0", "grey70"), de_status_levels)

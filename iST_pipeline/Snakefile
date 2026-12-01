@@ -438,8 +438,9 @@ rule spatial_merge_gc_zones_all:
 # ---------------------------------------------------------------------------
 # 02_spatial_analysis — pseudobulk DE (spatial_de_{method}, spatial_de_all)
 # ---------------------------------------------------------------------------
-# KO vs WT limma-voom per cell type. xenium_batch34_* excluded (no KO samples).
-# Requires annotated.rds with cell_type, condition and animal_id.
+# limma-voom per cell type, config["pseudobulk_de"] contrasts. xenium_batch34_*
+# excluded (no KO samples). Requires annotated.rds with cell_type, sample_name,
+# condition and animal_id (or a pseudobulk_de override).
 
 rule spatial_de_xenium_default:
     input:
@@ -537,6 +538,12 @@ rule benchmarking_cell_type_embedding:
                            "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"])
 
 
+rule benchmarking_de_concordance:
+    input:
+        expand("results/03_benchmarking/de_concordance/{file}.rds",
+               file = ["de_tables", "treat", "logfc_pairs", "concordance"])
+
+
 rule benchmarking_all:
     input:
         "results/03_benchmarking/dataset_summary/metrics.rds",
@@ -563,7 +570,9 @@ rule benchmarking_all:
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
-                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"])
+                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"]),
+        expand("results/03_benchmarking/de_concordance/{file}.rds",
+               file = ["de_tables", "treat", "logfc_pairs", "concordance"])
 
 
 # ---------------------------------------------------------------------------
@@ -630,7 +639,11 @@ rule manuscript_fig4:
         "figures/fig4/fig4_gc_b_proportion.pdf",
         "figures/fig4/fig4_tbx21_maps.pdf",
         "figures/fig4/fig4_tbx21_proportion.pdf",
-        "figures/fig4/fig4_tbx21_cell_types.pdf"
+        "figures/fig4/fig4_tbx21_cell_types.pdf",
+        "figures/fig4/fig4_de_volcano.pdf",
+        "figures/fig4/fig4_tbet_effect_sizes.pdf",
+        "figures/fig4/fig4_tbet_treat.pdf",
+        "figures/fig4/fig4_de_logfc_concordance.pdf"
 
 
 rule manuscript_all:
@@ -672,7 +685,11 @@ rule manuscript_all:
         "figures/fig4/fig4_gc_b_proportion.pdf",
         "figures/fig4/fig4_tbx21_maps.pdf",
         "figures/fig4/fig4_tbx21_proportion.pdf",
-        "figures/fig4/fig4_tbx21_cell_types.pdf"
+        "figures/fig4/fig4_tbx21_cell_types.pdf",
+        "figures/fig4/fig4_de_volcano.pdf",
+        "figures/fig4/fig4_tbet_effect_sizes.pdf",
+        "figures/fig4/fig4_tbet_treat.pdf",
+        "figures/fig4/fig4_de_logfc_concordance.pdf"
 
 
 # ---------------------------------------------------------------------------
@@ -711,6 +728,11 @@ rule extended_fig2ext_qc_spatial:
         "extended_figures/fig2ext_qc_spatial/tiles"
 
 
+rule extended_fig4ext_de_logfc_concordance:
+    input:
+        "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf"
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -723,4 +745,5 @@ rule extended_all:
         "extended_figures/fig2ext_qc_spatial/qc_spatial_xenium_8um.pdf",
         "extended_figures/fig2ext_qc_spatial/qc_spatial_merscope_8um.pdf",
         "extended_figures/fig2ext_qc_spatial/qc_spatial_visiumhd_8um.pdf",
-        "extended_figures/fig2ext_qc_spatial/tiles"
+        "extended_figures/fig2ext_qc_spatial/tiles",
+        "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf"

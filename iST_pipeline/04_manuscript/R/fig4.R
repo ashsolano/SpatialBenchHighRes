@@ -1,6 +1,7 @@
-# Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion, Tbx21 spatial maps, % Tbx21+ units and cell type composition of Tbx21+ units
-# Inputs:  config/config.yaml (cell_type_embedding), results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,asw_summary,spatial_coords,composition,gene_detection,spatial_expression}.rds
-# Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types}.pdf
+# Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion, Tbx21 spatial maps, % Tbx21+ units, cell type composition of Tbx21+ units, and cross-platform pseudobulk DE (volcano, Tbet gene effect sizes, Tbet gene TREAT, KO vs WT log2 FC concordance)
+# Inputs:  config/config.yaml (cell_type_embedding, de_concordance), results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,asw_summary,spatial_coords,composition,gene_detection,spatial_expression}.rds, results/03_benchmarking/de_concordance/{de_tables,treat,logfc_pairs,concordance}.rds
+# Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types,de_volcano,tbet_effect_sizes,tbet_treat,de_logfc_concordance}.pdf
+# Extended figures: fig4ext_de_logfc_concordance
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -9,6 +10,7 @@ suppressPackageStartupMessages({
   library(optparse)
   library(yaml)
   library(scattermore)
+  library(ggrepel)
 })
 
 source("04_manuscript/R/utils/theme.R")
@@ -17,12 +19,14 @@ source("04_manuscript/R/utils/palettes.R")
 opt <- parse_args(OptionParser(option_list = list(
   make_option("--config", type = "character", default = "config/config.yaml"),
   make_option("--input_dir", type = "character", default = "results/03_benchmarking/cell_type_embedding"),
+  make_option("--de_dir", type = "character", default = "results/03_benchmarking/de_concordance"),
   make_option("--out_dir", type = "character", default = "figures/fig4")
 )))
 
 # --config: comma-separated YAML files, merged in order (as Snakemake --configfile)
 read_config <- function(paths) Reduce(modifyList, lapply(strsplit(paths, ",")[[1]], read_yaml))
-cte <- read_config(opt$config)$cell_type_embedding
+cfg <- read_config(opt$config)
+cte <- cfg$cell_type_embedding
 platforms <- names(cte$platforms)
 platform_labels <- map_chr(cte$platforms, "label")
 dir.create(opt$out_dir, recursive = TRUE, showWarnings = FALSE)
@@ -331,3 +335,164 @@ p_tbx21_comp <- ggplot(tbx21_comp, aes(pct, condition, fill = cell_type)) +
 ggsave(file.path(opt$out_dir, "fig4_tbx21_cell_types.pdf"), p_tbx21_comp,
        width = 50, height = 65, units = "mm", device = cairo_pdf, bg = "transparent")
 message("Saved: fig4_tbx21_cell_types.pdf")
+
+# ---- Shared: DE panels ----
+dc <- cfg$de_concordance
+de_plot <- dc$plot
+de_platforms <- label_of(names(dc$platforms))
+pal_de_platform <- setNames(pal_muted[map_chr(cte$platforms[names(dc$platforms)], "key")], de_platforms)
+de_genes <- unlist(de_plot$genes)
+de_cell_types <- unlist(de_plot$cell_types)
+de_text_mm <- 6 / .pt
+
+read_de <- function(file) readRDS(file.path(opt$de_dir, file))
+de_panel_rows <- function(d) {
+  filter(d, contrast == de_plot$contrast, cell_type %in% de_cell_types) |>
+    mutate(platform = factor(platform, de_platforms),
+           cell_type = factor(cell_type_display[cell_type], cell_type_display[de_cell_types]))
+}
+gene_labels <- function(data) {
+  geom_text_repel(data = data, aes(label = gene), size = de_text_mm, fontface = "italic", colour = "black",
+                  box.padding = 0.3, point.padding = 0.15, max.overlaps = Inf, min.segment.length = 0,
+                  segment.size = 0.25, force = 4, seed = 1)
+}
+theme_de <- theme(
+  panel.background = element_blank(),
+  plot.background  = element_blank(),
+  panel.grid       = element_blank(),
+  panel.border     = element_rect(colour = "black", fill = NA, linewidth = 0.4),
+  strip.background = element_rect(colour = "black", fill = "white"),
+  strip.text       = element_text(face = "bold"),
+  panel.spacing    = unit(1.5, "mm"),
+  legend.key.size  = unit(3, "mm")
+)
+italic_genes <- theme(axis.text.y = element_text(face = "italic"))
+de_tables <- de_panel_rows(read_de("de_tables.rds"))
+
+# ---- fig4_de_volcano ----
+status_labels <- c(up = "Significant (up in KO)", down = "Significant (down in KO)", ns = "Not significant")
+volcano <- de_tables |>
+  mutate(neg_log_fdr = -log10(adj.P.Val),
+         status = factor(case_when(adj.P.Val >= dc$fdr ~ "ns", logFC > 0 ~ "up", TRUE ~ "down"), names(status_labels)),
+         highlight = gene %in% de_genes) |>
+  arrange(desc(status))
+x_lim <- max(abs(volcano$logFC))
+
+p_volcano <- ggplot(volcano, aes(logFC, neg_log_fdr)) +
+  geom_vline(xintercept = 0, linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+  geom_hline(yintercept = -log10(dc$fdr), linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+  geom_point(aes(colour = status), size = 0.5, alpha = 0.7, stroke = 0) +
+  geom_point(data = \(d) filter(d, highlight), aes(fill = "Tbet signature genes"),
+             shape = 21, colour = "black", size = 1.4, stroke = 0.3) +
+  gene_labels(\(d) filter(d, highlight)) +
+  facet_grid(cell_type ~ platform) +
+  scale_colour_manual(values = c(up = "#B83227", down = "#2B6CB0", ns = "#CFCFCF"),
+                      labels = status_labels, breaks = c("up", "down", "ns"), name = "DE status") +
+  scale_fill_manual(values = "#E0A91A", name = NULL) +
+  scale_x_continuous(breaks = c(-5, 0, 5)) +
+  coord_cartesian(xlim = c(-x_lim, x_lim)) +
+  guides(fill = guide_legend(order = 1), colour = guide_legend(order = 2, override.aes = list(size = 1.5, alpha = 1))) +
+  labs(x = expression(Log[2]~FC), y = expression(-Log[10]~FDR)) +
+  theme_sb() +
+  theme_de +
+  theme(legend.position = "bottom", legend.box = "vertical", legend.spacing.y = unit(0, "mm"),
+        legend.margin = margin(0, 0, 0, 0))
+
+ggsave(file.path(opt$out_dir, "fig4_de_volcano.pdf"), p_volcano,
+       width = 90, height = 80, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_de_volcano.pdf")
+
+# ---- fig4_tbet_effect_sizes ----
+effects <- de_tables |>
+  filter(gene %in% de_genes) |>
+  mutate(gene = factor(gene, rev(de_genes)))
+dodge <- position_dodge(width = 0.6)
+
+p_effects <- ggplot(effects, aes(logFC, gene, colour = platform, group = factor(platform, rev(de_platforms)))) +
+  geom_vline(xintercept = 0, linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+  geom_errorbar(aes(xmin = CI.L, xmax = CI.R), width = 0.3, linewidth = 0.4, orientation = "y", position = dodge) +
+  geom_point(size = 1, position = dodge) +
+  facet_wrap(~ cell_type, nrow = 1) +
+  scale_colour_manual(values = pal_de_platform, name = NULL) +
+  labs(x = expression(Log[2]~FC~"(95% CI)"), y = NULL) +
+  theme_sb() +
+  theme_de +
+  italic_genes +
+  theme(legend.position = "top", legend.margin = margin(0, 0, 0, 0))
+
+ggsave(file.path(opt$out_dir, "fig4_tbet_effect_sizes.pdf"), p_effects,
+       width = 70, height = 55, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_tbet_effect_sizes.pdf")
+
+# ---- fig4_tbet_treat ----
+treat <- de_panel_rows(read_de("treat.rds")) |>
+  filter(gene %in% de_genes) |>
+  mutate(gene = factor(gene, rev(de_genes)),
+         fc = factor(fc, unlist(dc$treat_fc)),
+         fdr = factor(if_else(adj.P.Val < dc$fdr, "sig", "ns"), c("sig", "ns")),
+         fill = if_else(fdr == "sig", as.character(platform), "ns"))
+
+p_treat <- ggplot(treat, aes(fc, gene)) +
+  geom_point(aes(fill = fill, shape = fdr), size = 2, stroke = 0.3, colour = "grey20") +
+  facet_grid(cell_type ~ platform) +
+  scale_fill_manual(values = c(pal_de_platform, ns = "grey90"), guide = "none") +
+  scale_shape_manual(values = c(sig = 21, ns = 21), name = NULL,
+                     labels = c(sig = paste("FDR <", dc$fdr), ns = paste("FDR \u2265", dc$fdr))) +
+  guides(shape = guide_legend(override.aes = list(fill = c("grey40", "grey90")))) +
+  labs(x = "Minimum fold change tested (TREAT)", y = NULL) +
+  theme_sb() +
+  theme_de +
+  italic_genes +
+  theme(legend.position = "bottom", legend.margin = margin(0, 0, 0, 0))
+
+ggsave(file.path(opt$out_dir, "fig4_tbet_treat.pdf"), p_treat,
+       width = 85, height = 65, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_tbet_treat.pdf")
+
+# ---- fig4_de_logfc_concordance ----
+pair_label <- function(x, y) paste0(x, " (x) vs\n", y, " (y)")
+pair_levels <- map_chr(dc$pairs, \(p) pair_label(label_of(p[[1]]), label_of(p[[2]])))
+pair_factors <- function(d) {
+  mutate(d, cell_type = factor(cell_type_display[cell_type], cell_type_display[de_cell_types]),
+         pair = factor(pair_label(platform_x, platform_y), pair_levels))
+}
+logfc_pairs <- read_de("logfc_pairs.rds") |>
+  filter(cell_type %in% de_cell_types) |>
+  pair_factors() |>
+  mutate(de_status = factor(de_status_levels[de_status], de_status_levels), highlight = gene %in% de_genes) |>
+  arrange(desc(de_status))
+pair_stats <- read_de("concordance.rds") |>
+  filter(genes == "DE", cell_type %in% de_cell_types) |>
+  pair_factors()
+lim <- 1.08 * max(abs(c(logfc_pairs$logFC_x, logfc_pairs$logFC_y)))
+
+p_concordance <- ggplot(logfc_pairs, aes(logFC_x, logFC_y)) +
+  geom_hline(yintercept = 0, colour = "grey70", linewidth = 0.25) +
+  geom_vline(xintercept = 0, colour = "grey70", linewidth = 0.25) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey45", linewidth = 0.3) +
+  geom_point(data = \(d) filter(d, !highlight), aes(fill = de_status),
+             shape = 21, colour = "transparent", size = 0.8, alpha = 0.9) +
+  geom_point(data = \(d) filter(d, highlight), aes(fill = de_status, colour = "Tbet signature gene"),
+             shape = 21, size = 1, stroke = 0.4, show.legend = c(fill = FALSE, colour = TRUE)) +
+  gene_labels(\(d) filter(d, gene %in% unlist(de_plot$label_genes))) +
+  geom_text(data = pair_stats, aes(x = -Inf, y = Inf, label = sprintf("DE: r = %.2f, DC = %.0f%%", r, DC)),
+            inherit.aes = FALSE, hjust = -0.05, vjust = 1.4, size = de_text_mm) +
+  facet_grid(cell_type ~ pair) +
+  scale_fill_manual(values = pal_de_status, breaks = de_status_levels, drop = FALSE, name = NULL) +
+  scale_colour_manual(values = c("Tbet signature gene" = "black"), name = NULL) +
+  scale_x_continuous(breaks = seq(-4, 4, 2)) +
+  scale_y_continuous(breaks = seq(-4, 4, 2)) +
+  coord_fixed(xlim = c(-lim, lim), ylim = c(-lim, lim), expand = FALSE) +
+  labs(x = expression(KO~vs~WT~log[2]~FC), y = expression(KO~vs~WT~log[2]~FC)) +
+  guides(fill = guide_legend(order = 1, nrow = 1, override.aes = list(size = 1.8, colour = "transparent")),
+         colour = guide_legend(order = 2, override.aes = list(fill = "white", size = 1.8))) +
+  theme_sb() +
+  theme_de +
+  theme(panel.spacing = unit(0.8, "mm"), legend.position = "bottom", legend.box = "horizontal",
+        legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(1, "mm"),
+        legend.spacing.x = unit(1, "mm"), legend.key.spacing.x = unit(1, "mm"), legend.key.size = unit(2.5, "mm"),
+        legend.text = element_text(margin = margin(l = 0.5, unit = "mm")))
+
+ggsave(file.path(opt$out_dir, "fig4_de_logfc_concordance.pdf"), p_concordance,
+       width = 110, height = 80, units = "mm", device = cairo_pdf, bg = "transparent")
+message("Saved: fig4_de_logfc_concordance.pdf")
