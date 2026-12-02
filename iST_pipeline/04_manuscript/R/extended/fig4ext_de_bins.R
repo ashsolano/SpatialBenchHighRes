@@ -66,7 +66,7 @@ p_gc <- ggplot(gc, aes(units, pct, fill = condition)) +
   facet_wrap(~ platform, ncol = 1) +
   scale_fill_manual(values = pal_condition, breaks = conditions, labels = condition_labels, name = NULL) +
   scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
-  labs(x = NULL, y = "GC B cells (% of units)") +
+  labs(x = NULL, y = "GC B cells (% of cells or bins)") +
   theme_bins +
   theme(legend.position = "top", legend.margin = margin(0, 0, 0, 0))
 save_panel(p_gc, "gc_b_proportion", 60, 55)
@@ -77,22 +77,15 @@ pair_status_levels <- c(both = "DE in both", x = "DE with cells only", y = "DE w
 pal_pair_status <- setNames(unname(pal_de_status), pair_status_levels)
 concordance <- read_de("bins_concordance.rds") |>
   tidyr::pivot_wider(names_from = genes, values_from = c(n, r, DC)) |>
-  mutate(stats = sprintf("DE: r %s, DC %.0f%%\nAll: r %s, DC %.0f%%", fmt_r(r_DE), DC_DE, fmt_r(r_All), DC_All))
+  mutate(stats = sprintf("DE (n = %d): r = %s, DC = %.0f%%\nAll: r = %s, DC = %.0f%%", n_DE, fmt_r(r_DE), DC_DE, fmt_r(r_All), DC_All))
 pairs <- read_de("bins_pairs.rds")
 
-# Fixed label positions where repelled labels collide: Tbx21 right of, Cxcr3 above the point
-fixed_labels <- tibble::tibble(contrast = "KovsWt", platform = "MERSCOPE", cell_type = "Naive B cells",
-                               gene = c("Tbx21", "Cxcr3"), dx = c(0.25, 0), dy = c(0, 0.25), hjust = c(0, 0.5), vjust = c(0.5, 0))
 plot_logfc <- function(con) {
   d <- filter(pairs, contrast == con) |>
     tidy_rows(b_cell_types) |>
     mutate(de_status = factor(pair_status_levels[de_status], pair_status_levels), highlight = gene %in% genes) |>
     arrange(desc(de_status))
   stats <- filter(concordance, contrast == con) |> tidy_rows(b_cell_types)
-  fixed <- d |>
-    semi_join(mutate(fixed_labels, cell_type = cell_type_display[cell_type]), by = c("contrast", "gene", "platform", "cell_type")) |>
-    left_join(select(fixed_labels, gene, dx, dy, hjust, vjust), by = "gene") |>
-    mutate(label_x = logFC_x + dx, label_y = logFC_y + dy)
   lim <- 1.08 * max(abs(c(d$logFC_x, d$logFC_y)))
   con_label <- contrast_labels[[con]]
   ggplot(d, aes(logFC_x, logFC_y)) +
@@ -103,11 +96,14 @@ plot_logfc <- function(con) {
                shape = 21, colour = "transparent", size = 1.3, alpha = 0.9, show.legend = TRUE) +
     geom_point(data = \(x) filter(x, highlight), aes(fill = de_status, colour = "Tbet signature gene"),
                shape = 21, size = 1.3, stroke = 0.4, show.legend = c(fill = FALSE, colour = TRUE)) +
-    gene_labels(\(x) anti_join(filter(x, highlight), fixed, by = c("platform", "cell_type", "gene"))) +
-    geom_text(data = fixed, aes(label_x, label_y, label = gene, hjust = hjust, vjust = vjust),
-              size = de_text_mm, fontface = "italic") +
+    # blank labels: other genes repel the Tbet labels
+    ggrepel::geom_text_repel(data = \(x) mutate(x, label = if_else(highlight, gene, "")), aes(label = label),
+                             size = de_text_mm, fontface = "italic", colour = "black",
+                             nudge_x = 0.3 * lim, direction = "y", hjust = 0, ylim = c(-0.97, 0.97) * lim,
+                             box.padding = 0.15, point.padding = 0.1, point.size = 1.3, min.segment.length = 0,
+                             segment.size = 0.25, force = 2, max.overlaps = Inf, max.iter = 1e5, seed = 1) +
     geom_text(data = stats, aes(x = -Inf, y = Inf, label = stats), inherit.aes = FALSE,
-              hjust = -0.06, vjust = 1.15, size = de_text_mm, lineheight = 1.1) +
+              hjust = -0.03, vjust = 1.15, size = 5.5 / .pt, lineheight = 1.1) +
     facet_grid(cell_type ~ platform) +
     scale_fill_manual(values = pal_pair_status, breaks = pair_status_levels, drop = FALSE, name = NULL) +
     scale_colour_manual(values = c("Tbet signature gene" = "black"), name = NULL) +
