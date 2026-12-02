@@ -1,8 +1,8 @@
-# Cellpose Segmentation Pipeline for SpatialBench Datasets
+# Cellpose Segmentation Pipeline for SpatialBenchHighRes Datasets
 
 ## Overview
 
-This repository contains configuration files, and analysis scripts used to develop and evaluate custom Cellpose segmentation models for MERSCOPE and Xenium spatial transcriptomics datasets. The training data and final trained Cellpose models are on Zenodo [here](https://zenodo.org/). 
+This repository contains configuration files, and analysis scripts used to develop and evaluate custom Cellpose segmentation models for MERSCOPE and Xenium spatial transcriptomics datasets. The training data and final trained Cellpose models are on Zenodo [here](10.5281/zenodo.22780380). 
 
 The full Cellpose workflow includes:
 
@@ -13,7 +13,7 @@ The full Cellpose workflow includes:
 - Transcript repartitioning
 - Segmentation benchmarking against vendor default and Proseg outputs
 
-This repository accompanies the Cellpose benchmarking component of the SpatialBench project and focuses specifically on segmentation model development, inference, and benchmarking.
+This repository accompanies the Cellpose benchmarking component of the SpatialBenchHighRes project and focuses specifically on segmentation model development, inference, and benchmarking.
 
 ---
 
