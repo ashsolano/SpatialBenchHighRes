@@ -730,6 +730,25 @@ cell_type_embedding:
       colours: ["#b39ddb", "#7e57c2", "#4527a0"]
       values: [0, 0.6, 1]
 
+  # All panel genes on platforms (counts layer of platforms.*.expression), per sample x cell type:
+  # cells, cells with counts >= expression.min_count, summed counts and log-normalised expression.
+  # fig4ext_cell_type_markers: all samples pooled; genes by group (cell type), in order, dropped
+  # on platforms without them; fill = mean log-normalised expression scaled per gene across
+  # cell types, squished to fill_limits; size = % cells with counts >= expression.min_count
+  markers:
+    platforms: [merscope, xenium]
+    plot:
+      fill_limits: [-2, 2.5]
+      size_breaks: [1, 5, 25, 50, 75]
+      genes:
+        Naive B cells:  [Cd19, Cd22, Cd38, Cd72, Cr2, Ighd, Ighm]
+        Plasma B cells: [Jchain]
+        GC B cells:     [Aicda, Bcl6, Cd40, Cd83, Cd86, Rgs13]
+        T cells:        [Cd3d, Cd3e, Cd4, Cd8a, Trac]
+        NK cells:       [Gzma, Ncr1]
+        Macrophages:    [Adgre1, Cd68, Csf1r, Mmp12]
+        Granulocytes:   [Ngp, S100a9]
+
 
 # ---------------------------------------------------------------------------
 # Cross-platform DE (de_concordance, fig4 DE panels)

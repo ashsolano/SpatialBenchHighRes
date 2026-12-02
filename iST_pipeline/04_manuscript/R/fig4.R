@@ -1,7 +1,7 @@
 # Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion, Tbx21 spatial maps, % Tbx21+ units, cell type composition of Tbx21+ units, and cross-platform pseudobulk DE (volcano, Tbet gene effect sizes, Tbet gene TREAT, KO vs WT log2 FC concordance)
 # Inputs:  config/config.yaml (cell_type_embedding, de_concordance), results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,asw_summary,spatial_coords,composition,gene_detection,spatial_expression}.rds, results/03_benchmarking/de_concordance/{de_tables,treat,logfc_pairs,concordance}.rds
 # Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types,de_volcano,tbet_effect_sizes,tbet_treat,de_logfc_concordance}.pdf
-# Extended figures: fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts, fig4ext_de_roast, fig4ext_de_bins
+# Extended figures: fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts, fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers
 
 suppressPackageStartupMessages({
   library(dplyr)

@@ -1,6 +1,6 @@
-# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm) and gene detection/expression for one platform
+# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm), gene detection/expression and panel gene summaries per cell type for one platform
 # Inputs:  config/config.yaml (cell_type_embedding, stalign, spatial_analysis.scale_factor), annotated object for --platform
-# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gene_detection,spatial_expression}.rds
+# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gene_detection,spatial_expression,marker_expression}.rds
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -34,6 +34,7 @@ spt <- cte$spatial
 is_spatial <- opt$platform %in% unlist(spt$platforms)
 ex <- cte$expression
 has_expression <- opt$platform %in% unlist(ex$platforms)
+has_markers <- opt$platform %in% unlist(cte$markers$platforms)
 msg("platform: ", p$label, "; object: ", p$object)
 
 # ---- Loading ----
@@ -42,7 +43,10 @@ read_cell_object <- function(p) {
   obj <- read_object(p$object, n_threads)
   parts <- object_parts(obj, p$columns, own_reductions, p$filter_col)
   coords <- if (is_spatial) spatial_coords(obj, parts)
-  gene_ct <- if (has_expression) gene_counts(obj, ex$gene, p$expression$assay, p$expression$counts)
+  gene_ct <- if (has_expression || has_markers) {
+    genes <- if (has_markers) rownames(if (inherits(obj, "Seurat")) obj[[p$expression$assay]] else obj) else ex$gene
+    gene_counts(obj, genes, p$expression$assay, p$expression$counts)
+  }
   rm(obj); gc()
   if (!is.null(p$filter_col)) msg(p$filter_col, " removes ", sum(!parts$keep), " of ", length(parts$keep), " cells")
   meta <- tidy_meta(parts$meta[parts$keep, ], p, cte$gc_labels, cte$drop_labels)
@@ -59,7 +63,8 @@ read_cell_object <- function(p) {
   expression <- if (has_expression) {
     tibble(cell = meta$cell, counts = as.numeric(gene_ct$counts[idx, ex$gene]), total = gene_ct$total[idx])
   }
-  list(meta = meta, coords = coords, expression = expression,
+  panel <- if (has_markers) list(counts = gene_ct$counts[idx, , drop = FALSE], total = gene_ct$total[idx])
+  list(meta = meta, coords = coords, expression = expression, panel = panel,
        embedding = emb[meta$cell, , drop = FALSE],
        umap = parts$reductions[[p$reductions$umap]][meta$cell, 1:2, drop = FALSE])
 }
@@ -191,4 +196,39 @@ if (has_expression) {
 }
 saveRDS(gene_detection, file.path(opt$out_dir, "gene_detection.rds"))
 saveRDS(spatial_expression, file.path(opt$out_dir, "spatial_expression.rds"))
+
+# ---- Marker expression ----
+# All panel genes per sample x cell type: cells, cells with counts >= min_count, summed counts and
+# summed log-normalised expression; empty table for platforms without markers
+sum_by_group <- function(x, group) {
+  ind <- Matrix::sparseMatrix(i = seq_along(group), j = as.integer(group), x = 1,
+                              dims = c(length(group), nlevels(group)), dimnames = list(NULL, levels(group)))
+  as.matrix(Matrix::crossprod(ind, x))
+}
+
+long_sums <- function(m, name) {
+  as_tibble(m, rownames = "group") |>
+    tidyr::pivot_longer(-group, names_to = "gene", values_to = name)
+}
+
+marker_expression <- tibble()
+if (has_markers) {
+  group <- factor(paste(dat$meta$sample_name, dat$meta$cell_type, sep = "|"))
+  x <- methods::as(dat$panel$counts, "CsparseMatrix")
+  detected <- x
+  detected@x <- as.numeric(detected@x >= ex$min_count)
+  logexpr <- x
+  logexpr@x <- log1p(logexpr@x / dat$panel$total[logexpr@i + 1] * cfg$spatial_analysis$scale_factor)
+  sums <- list(n_detected = detected, sum_counts = x, sum_logexpr = logexpr) |>
+    imap(\(m, name) long_sums(sum_by_group(m, group), name)) |>
+    reduce(left_join, by = c("group", "gene"))
+  marker_expression <- dat$meta |>
+    dplyr::count(sample_name, condition, animal_id, cell_type) |>
+    mutate(group = paste(sample_name, cell_type, sep = "|")) |>
+    inner_join(sums, by = "group", relationship = "one-to-many") |>
+    dplyr::select(gene, sample_name, condition, animal_id, cell_type, n, n_detected, sum_counts, sum_logexpr) |>
+    add_platform()
+  msg("marker expression: ", n_distinct(marker_expression$gene), " genes x ", nrow(dplyr::distinct(marker_expression, sample_name, cell_type)), " sample x cell type")
+}
+saveRDS(marker_expression, file.path(opt$out_dir, "marker_expression.rds"))
 msg("done")

@@ -535,7 +535,8 @@ rule benchmarking_cell_type_embedding:
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
-                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"])
+                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds",
+                           "marker_expression.rds"])
 
 
 rule benchmarking_de_concordance:
@@ -573,7 +574,8 @@ rule benchmarking_all:
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
-                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds"]),
+                           "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds",
+                           "marker_expression.rds"]),
         expand("results/03_benchmarking/de_concordance/{file}.rds",
                file = ["de_tables", "treat", "logfc_pairs", "concordance",
                        "contrast_pairs", "contrast_concordance", "tbet_signature",
@@ -768,6 +770,12 @@ rule extended_fig4ext_de_bins:
                         "composition", "de_counts", "fig4ext_de_bins"])
 
 
+rule extended_fig4ext_cell_type_markers:
+    input:
+        expand("extended_figures/fig4ext_cell_type_markers/{file}.pdf",
+               file = config["cell_type_embedding"]["markers"]["platforms"] + ["fig4ext_cell_type_markers"])
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -785,4 +793,5 @@ rule extended_all:
         rules.extended_fig4ext_de_volcano.input,
         rules.extended_fig4ext_de_ctrl_contrasts.input,
         rules.extended_fig4ext_de_roast.input,
-        rules.extended_fig4ext_de_bins.input
+        rules.extended_fig4ext_de_bins.input,
+        rules.extended_fig4ext_cell_type_markers.input

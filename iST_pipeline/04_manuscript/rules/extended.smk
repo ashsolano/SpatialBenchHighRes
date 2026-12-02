@@ -1,7 +1,7 @@
 # Rules:   fig1ext_scrna_correlation, fig2ext_background_persample,
 #          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial,
 #          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts,
-#          fig4ext_de_roast, fig4ext_de_bins
+#          fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers
 # Purpose: Extended manuscript figures from pre-computed benchmarking outputs
 #          (plotting only). Extended Data numbers are mapped in CLAUDE.md.
 # Inputs:  results/03_benchmarking/scrna_correlation/correlation_by_reference.rds
@@ -12,6 +12,7 @@
 #          results/03_benchmarking/de_concordance/{logfc_pairs,concordance,de_tables,treat,
 #            contrast_pairs,contrast_concordance,tbet_signature,roast,bins_de_tables,
 #            bins_pairs,bins_concordance,bins_composition,bins_de_counts}.rds
+#          results/03_benchmarking/cell_type_embedding/{platform}/marker_expression.rds
 # Config keys used (fig2ext rules; fig1ext WT animals are set upstream in
 # scrna_correlation.R from config["scrna"]["wt_ids"]):
 #   config["spatial_analysis"]["merscope_samples"]       — animal columns
@@ -20,12 +21,13 @@
 #   config["gene_comparison"]["animals"]                 — VisiumHD animal IDs (qc_violins, qc_spatial)
 #   config["stalign"]                                    — matched animals (qc_spatial)
 #   config["de_concordance"]                             — platforms, pairs and plot settings (fig4ext)
+#   config["cell_type_embedding"]["markers"]             — platforms and marker genes (fig4ext_cell_type_markers)
 # Targets (Snakefile): extended_fig1ext_scrna_correlation,
 #   extended_fig2ext_background, extended_fig2ext_probe_rank,
 #   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial,
 #   extended_fig4ext_de_logfc_concordance, extended_fig4ext_de_volcano,
 #   extended_fig4ext_de_ctrl_contrasts, extended_fig4ext_de_roast,
-#   extended_fig4ext_de_bins, extended_all
+#   extended_fig4ext_de_bins, extended_fig4ext_cell_type_markers, extended_all
 
 # ---------------------------------------------------------------------------
 # Rule: fig1ext_scrna_correlation
@@ -488,5 +490,53 @@ rule fig4ext_de_bins:
             --config  {params.configs} \
             --de_dir  {params.de_dir}  \
             --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_cell_type_markers
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_umaps, fig4_cell_type_maps (annotation)
+# Panels: marker gene dot plots per annotated cell type (MERSCOPE, Xenium),
+#   each as a PDF and assembled (A-B)
+# Each job runs its own copy of the script.
+
+rule fig4ext_cell_type_markers:
+    input:
+        script   = "04_manuscript/R/extended/fig4ext_cell_type_markers.R",
+        helpers  = "04_manuscript/R/utils/plot_helpers.R",   # theme_plain_strips, save_assembled()
+        palettes = "04_manuscript/R/utils/palettes.R",       # cell_type_levels, cell_type_display
+        markers  = expand("results/03_benchmarking/cell_type_embedding/{platform}/marker_expression.rds",
+                          platform = config["cell_type_embedding"]["markers"]["platforms"])
+    output:
+        panels    = expand("extended_figures/fig4ext_cell_type_markers/{platform}.pdf",
+                           platform = config["cell_type_embedding"]["markers"]["platforms"]),
+        assembled = "extended_figures/fig4ext_cell_type_markers/fig4ext_cell_type_markers.pdf"
+    log:
+        "logs/04_manuscript/extended/fig4ext_cell_type_markers.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_cell_type_markers.txt"
+    params:
+        configs    = _config_files(),
+        input_dir  = "results/03_benchmarking/cell_type_embedding",
+        out_dir    = "extended_figures/fig4ext_cell_type_markers",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_cell_type_markers_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}   \
+            --input_dir {params.input_dir} \
+            --out_dir   {params.out_dir}   \
             > {log} 2>&1
         """
