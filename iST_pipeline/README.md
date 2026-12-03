@@ -129,7 +129,7 @@ feeding data into the manuscript figure scripts.
 | `cell_composition.R` | Cell type proportions across segmentation methods |
 | `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits); KO vs WT log2 FC concordance (r, directional concordance) between platform pairs, and KO vs WT vs KO vs CTRL concordance within each imaging platform; Ly et al. (2019) Tbet reference signature (adj. P < 0.05) with imaging panel membership; Tbet signature ROAST (limma::roast, signature t as gene weights) on imaging cell and bin fits; cell-segmented vs 8 µm binned DE concordance, cell type composition and DE counts |
 | `gc_zone_recovery.R` | GC light zone / dark zone recovery across segmentation methods |
-| `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag) for the spatial maps, and gene detection per sample and cell type with log-normalised expression for the spatial maps |
+| `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag, GC zone) for the spatial maps, gene detection per sample and cell type with log-normalised expression for the spatial maps, and log-normalised GC zone marker genes for the zonation maps |
 | `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R` and `pseudobulk_de.R`) |
 
 ### 04 — Manuscript figures
@@ -144,7 +144,7 @@ Assembles publication-ready figures (1–5) from benchmarking outputs.
 | `fig2_gene_comparison.R` | Figure 2: gene comparison panels (pseudobulk MDS, average-expression scatter) |
 | `fig3.R` | Figure 3: segmentation quality (metric boxplots, UMAP, composition, MECR, purity) |
 | `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions, GC B cell proportion, *Tbx21* spatial maps, *Tbx21*+ unit proportion, cell type composition of *Tbx21*+ units, and pseudobulk DE (volcano, Tbet gene effect sizes and TREAT, KO vs WT log2 FC concordance between platforms) |
-| `fig5.R` | Figure 5: GC zone recovery and spatial patterns (in development) |
+| `fig5.R` | Figure 5: GC zonation maps (cell types with dark and light zones, *Bcl6*, *Aicda*, *Cd83*; whole tissue and ROI) and their legends |
 
 ---
 
@@ -196,7 +196,7 @@ profiles/
     fig2_gene_comparison.R       Figure 2: gene comparison panels
     fig3.R                       Figure 3: segmentation quality comparison
     fig4.R                       Figure 4: cell type embedding, spatial maps, composition, Tbx21 and DE
-    fig5.R                       Figure 5: GC zone recovery (in development)
+    fig5.R                       Figure 5: GC zonation maps
     extended/
       fig1ext_scrna_correlation.R      Fig 1 extended: scRNA-seq correlation, two references
       fig2ext_background_persample.R   Fig 2 extended: background counts and Moran's I per sample

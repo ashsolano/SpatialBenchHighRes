@@ -654,6 +654,12 @@ rule manuscript_fig4:
         "figures/fig4/fig4_de_logfc_concordance.pdf"
 
 
+rule manuscript_fig5:
+    input:
+        "figures/fig5/fig5_gc_zonation_maps.pdf",
+        "figures/fig5/fig5_gc_zonation_legends.pdf"
+
+
 rule manuscript_all:
     input:
         "figures/fig1/fig1_barplot.pdf",
@@ -697,7 +703,9 @@ rule manuscript_all:
         "figures/fig4/fig4_de_volcano.pdf",
         "figures/fig4/fig4_tbet_effect_sizes.pdf",
         "figures/fig4/fig4_tbet_treat.pdf",
-        "figures/fig4/fig4_de_logfc_concordance.pdf"
+        "figures/fig4/fig4_de_logfc_concordance.pdf",
+        "figures/fig5/fig5_gc_zonation_maps.pdf",
+        "figures/fig5/fig5_gc_zonation_legends.pdf"
 
 
 # ---------------------------------------------------------------------------

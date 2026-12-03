@@ -1,6 +1,6 @@
-# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm), gene detection/expression and panel gene summaries per cell type for one platform
-# Inputs:  config/config.yaml (cell_type_embedding, stalign, spatial_analysis.scale_factor), annotated object for --platform
-# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gene_detection,spatial_expression,marker_expression}.rds
+# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm) with GC zones, gene detection/expression, spatial gene expression and panel gene summaries per cell type for one platform
+# Inputs:  config/config.yaml (cell_type_embedding, stalign, spatial_analysis.scale_factor), annotated object (and GC zone object) for --platform
+# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gene_detection,spatial_expression,spatial_genes,marker_expression}.rds
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -35,19 +35,30 @@ is_spatial <- opt$platform %in% unlist(spt$platforms)
 ex <- cte$expression
 has_expression <- opt$platform %in% unlist(ex$platforms)
 has_markers <- opt$platform %in% unlist(cte$markers$platforms)
+zones <- if (is_spatial) p$zones
 msg("platform: ", p$label, "; object: ", p$object)
 
 # ---- Loading ----
 read_cell_object <- function(p) {
   own_reductions <- if (is.null(p$embedding_object)) p$reductions else p$reductions["umap"]
+  own_zone <- !is.null(zones) && is.null(zones$object)
   obj <- read_object(p$object, n_threads)
-  parts <- object_parts(obj, p$columns, own_reductions, p$filter_col)
+  parts <- object_parts(obj, c(p$columns, if (own_zone) list(zone = zones$column)), own_reductions, p$filter_col)
   coords <- if (is_spatial) spatial_coords(obj, parts)
-  gene_ct <- if (has_expression || has_markers) {
+  gene_ct <- if (has_expression || has_markers || is_spatial) {
     genes <- if (has_markers) rownames(if (inherits(obj, "Seurat")) obj[[p$expression$assay]] else obj) else ex$gene
+    if (is_spatial) genes <- union(genes, unlist(spt$genes))
     gene_counts(obj, genes, p$expression$assay, p$expression$counts)
   }
   rm(obj); gc()
+  zone_tbl <- if (own_zone) {
+    tibble(cell = parts$meta$cell, zone = as.character(parts$meta[[zones$column]]))
+  } else if (!is.null(zones)) {
+    zobj <- read_object(zones$object, n_threads)
+    zparts <- object_parts(zobj, c(p$columns["sample_name"], list(zone = zones$column)), character())
+    rm(zobj); gc()
+    tibble(cell = zparts$meta$cell, zone = as.character(zparts$meta[[zones$column]]))
+  }
   if (!is.null(p$filter_col)) msg(p$filter_col, " removes ", sum(!parts$keep), " of ", length(parts$keep), " cells")
   meta <- tidy_meta(parts$meta[parts$keep, ], p, cte$gc_labels, cte$drop_labels)
   if (!is.null(p$embedding_object)) {
@@ -64,7 +75,9 @@ read_cell_object <- function(p) {
     tibble(cell = meta$cell, counts = as.numeric(gene_ct$counts[idx, ex$gene]), total = gene_ct$total[idx])
   }
   panel <- if (has_markers) list(counts = gene_ct$counts[idx, , drop = FALSE], total = gene_ct$total[idx])
-  list(meta = meta, coords = coords, expression = expression, panel = panel,
+  map_genes <- if (is_spatial) list(counts = as.matrix(gene_ct$counts[idx, unlist(spt$genes), drop = FALSE]),
+                                    total = gene_ct$total[idx])
+  list(meta = meta, coords = coords, expression = expression, panel = panel, map_genes = map_genes, zones = zone_tbl,
        embedding = emb[meta$cell, , drop = FALSE],
        umap = parts$reductions[[p$reductions$umap]][meta$cell, 1:2, drop = FALSE])
 }
@@ -158,8 +171,17 @@ um_per_unit <- function(sample_name) {
   unname(unlist(cfg$stalign$microns_per_pixel)[sample_name])
 }
 
-# Empty table for platforms without spatial coordinates
+# gc_zone: zone_labels matched case-insensitively in the zone column, GC B cells only
+gc_zone <- function(cell, cell_type) {
+  if (is.null(dat$zones)) return(NA_character_)
+  z <- tolower(dat$zones$zone[match(cell, dat$zones$cell)])
+  labs <- unlist(spt$zone_labels)
+  if_else(cell_type == "GC B cells", labs[match(z, tolower(labs))], NA_character_)
+}
+
+# Empty tables for platforms without spatial coordinates
 spatial <- tibble()
+spatial_genes <- tibble()
 if (is_spatial) {
   spatial <- dat$meta |>
     filter(animal_id %in% spt$animals) |>
@@ -170,10 +192,18 @@ if (is_spatial) {
   spatial <- spatial |>
     group_by(sample_name) |>
     mutate(in_tissue = largest_cluster(x, y, spt$dbscan)) |>
-    ungroup()
+    ungroup() |>
+    mutate(gc_zone = gc_zone(cell, cell_type))
   print(as.data.frame(summarise(spatial, n = n(), removed = sum(!in_tissue), .by = sample_name)))
+  print(as.data.frame(dplyr::count(filter(spatial, cell_type == "GC B cells"), sample_name, gc_zone)))
+  keep <- dat$meta$animal_id %in% spt$animals
+  m <- dat$map_genes$counts[keep, , drop = FALSE]
+  spatial_genes <- tibble(cell = rep(dat$meta$cell[keep], ncol(m)), gene = rep(colnames(m), each = nrow(m)),
+                          counts = as.vector(m),
+                          logexpr = log1p(counts / dat$map_genes$total[keep] * cfg$spatial_analysis$scale_factor))
 }
 saveRDS(spatial, file.path(opt$out_dir, "spatial_coords.rds"))
+saveRDS(spatial_genes, file.path(opt$out_dir, "spatial_genes.rds"))
 
 # ---- Gene detection and expression ----
 # Detected: counts >= min_count; logexpr: log1p(count / unit total * scale_factor)

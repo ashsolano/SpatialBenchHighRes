@@ -627,12 +627,13 @@ rule segmentation_quality:
 # Rule: cell_type_embedding
 # ---------------------------------------------------------------------------
 # UMAP coordinates and ASW of annotated cell types in the stored embedding,
-# cell type composition per sample, cell centroids (µm, DBSCAN in_tissue)
+# cell type composition per sample, cell centroids (µm, DBSCAN in_tissue, GC zone)
 # for the spatial animals, and gene detection per sample x cell type plus
-# log-normalised expression for the spatial animals, per platform, for fig4.R;
-# panel gene summaries per sample x cell type for fig4ext_cell_type_markers.
+# log-normalised expression for the spatial animals, per platform, for fig4.R
+# and fig5.R; panel gene summaries per sample x cell type for fig4ext_cell_type_markers.
 # Input object from config cell_type_embedding: external object or the
-# spatial_annotate output, unless overridden by config/dev_overrides.yaml
+# spatial_annotate output, plus the GC zone object (platforms.*.zones.object,
+# e.g. spatial_merge_gc_zones output), unless overridden by config/dev_overrides.yaml
 # (--configfile); see _cell_type_embedding_inputs().
 # Each job runs its own copy of the script.
 
@@ -661,11 +662,14 @@ def _cte_settings(platform):
 
 
 def _cell_type_embedding_inputs(wc):
-    """Object (and Visium HD embedding object) for one platform."""
+    """Object (and Visium HD embedding object, GC zone object) for one platform."""
     p = _cte_settings(wc.platform)
     objects = [p.get("object") or f"results/02_spatial_analysis/{p['method']}/annotated.rds"]
     if "embedding_object" in p:
         objects.append(p["embedding_object"])
+    zone_object = (p.get("zones") or {}).get("object")
+    if zone_object and wc.platform in config["cell_type_embedding"]["spatial"]["platforms"]:
+        objects.append(zone_object)
     return objects
 
 
@@ -686,6 +690,7 @@ rule cell_type_embedding:
         spatial     = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds",
         detection   = "results/03_benchmarking/cell_type_embedding/{platform}/gene_detection.rds",
         expression  = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_expression.rds",
+        genes       = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_genes.rds",
         markers     = "results/03_benchmarking/cell_type_embedding/{platform}/marker_expression.rds"
     log:
         "logs/03_benchmarking/cell_type_embedding/{platform}.log"

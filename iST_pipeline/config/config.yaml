@@ -647,6 +647,7 @@ cell_type_embedding:
         hd_wt_8um_713: batch33_713
       reductions: {embedding: PCA_M0_lam0.2, umap: UMAP}
       expression: {counts: counts}
+      zones: {column: cluster}
     merscope:
       label: MERSCOPE
       key: MERSCOPE
@@ -661,6 +662,7 @@ cell_type_embedding:
       columns: {cell_type: cell_type, sample_name: sample_name, condition: condition, animal_id: animal_id}
       reductions: {embedding: h_sampleid, umap: umap_harmony}
       expression: {assay: Xenium, counts: counts}
+      zones: {object: results/02_spatial_analysis/xenium_default/annotated_final.rds, column: cell_type2}
 
   gc_labels: ["Dark zone", "Light zone", "Germinal centre (unassigned)"]
   drop_labels: ["Unannotated"]
@@ -693,11 +695,15 @@ cell_type_embedding:
   # Cell centroids (µm) for animals on platforms; pixel_platforms are in
   # full-resolution pixels, converted with stalign.microns_per_pixel.
   # dbscan: in_tissue = largest cluster per sample.
+  # gc_zone: GC B cells labelled with zone_labels in platforms.*.zones (column of the
+  # object, or of zones.object joined by sample and barcode); log-normalised genes per unit
   spatial:
     platforms: [visiumhd, merscope, xenium]
     animals: [wt713, ko167]
     pixel_platforms: [visiumhd]
     dbscan: {eps_um: 80, min_pts: 10}
+    zone_labels: ["Dark zone", "Light zone"]
+    genes: [Bcl6, Aicda, Cd83]
     # Display only: mirror x, then rotate anticlockwise (degrees) into the Visium HD frame
     display:
       merscope: {ko167: {rotate: 215}, wt713: {rotate: 282}}
@@ -710,6 +716,45 @@ cell_type_embedding:
       raster_pixels: 700
       pad: 0.04
       scale_bar_um: 1000
+    # fig5_gc_zonation_maps: whole tissue in the spatial.map window (scattermore, pixels per tile,
+    # pointsize per platform) with an roi_um square centred on roi (native µm, [x, y]); ROI cells as
+    # circles (circle_vertices-gons) of cell_um, bins of pixel_platforms spanning the bin_um diagonal;
+    # gene tiles: zero units in zero_colour (at zero_alpha in whole tissue, as fig4_tbx21_maps; opaque
+    # in ROIs), detected units on top in ascending order, bins at bin_expressed_scale bins.
+    # Gene colour limit 0 to quantile upper_q of detected units per platform x gene; gradient colours
+    # at gene_values on power-transformed expression. Outlines: GC B fraction >= gc_frac after Gaussian
+    # smoothing (bandwidth_um) on a grid_um grid, filled by majority zone; regions < min_area_um2
+    # dropped. Sizes in mm.
+    zonation:
+      roi_um: 800
+      roi:
+        visiumhd: {wt713: [3020, 2748], ko167: [2216, 2755]}
+        merscope: {wt713: [3890, 4750], ko167: [7462, 1567]}
+        xenium:   {wt713: [2763, 2577], ko167: [5025, 1981]}
+      scale_bar_um: 200
+      cell_um: 20
+      bin_um: 8
+      bin_expressed_scale: 2
+      circle_vertices: 12
+      raster_pixels: 1100
+      raster_pointsize: {visiumhd: 1.9, merscope: 1.9, xenium: 1.9}
+      raster_pointsize_expressed: {visiumhd: 3.4, merscope: 2.8, xenium: 2.8}
+      zero_colour: "#c9ccd1"
+      zero_alpha: 0.65
+      upper_q: 0.95
+      power: 0.7
+      gene_values: [0, 0.6, 1]
+      genes:
+        Bcl6:  {group: Germinal center, colours: ["#64b5f6", "#1976d2", "#0d47a1"]}
+        Aicda: {group: Dark zone, colours: ["#fdae61", "#f46d43", "#a50026"]}
+        Cd83:  {group: Light zone, colours: ["#80cbc4", "#26a69a", "#00695c"]}
+      outline: {bandwidth_um: 15, grid_um: 4, gc_frac: 0.5, min_area_um2: 1500, alpha: 0.45}
+      tile_mm: 14.5
+      gap_mm: 0.4
+      block_gap_mm: 1.2
+      strip_mm: 3.5
+      strip_fill: "#d0d0d0"
+      linewidth: 0.3
 
   # Gene on platforms (counts layer of platforms.*.expression): units with counts >= min_count
   # are detected; log-normalised = log1p(count / unit total * spatial_analysis.scale_factor).
