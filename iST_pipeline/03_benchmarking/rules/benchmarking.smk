@@ -1,7 +1,7 @@
 # Purpose: Cross-platform benchmarking metrics and quality checks.
 # Rules:   dataset_summary, scrna_correlation, qc_metrics, qc_metrics_roi, qc_spatial, moransi,
 #          qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#          segmentation_quality, cell_type_embedding, de_concordance
+#          segmentation_quality, cell_type_embedding, gc_quantification, de_concordance
 #
 # DAG (from 01_preprocessing binned objects; single job unless noted):
 #   dataset_summary      all platforms, all resolutions
@@ -13,6 +13,7 @@
 #   probe_rank           MERSCOPE + Xenium, 8µm
 #   gene_comparison      all platforms, 8µm -> variance_partition
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
+#   gc_quantification    all spatial platforms; needs cell_type_embedding gc_coords
 #   de_concordance       pseudobulk_de outputs (MERSCOPE, Xenium; cells and 8um bins) + Visium HD fits and Tbet reference DE table (external)
 #
 # Config keys used:
@@ -26,11 +27,12 @@
 #   cell_type_embedding                          platforms, objects, silhouette, spatial, expression and marker settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
+#   gc_quantification                            segmentation default, sensitivity alternatives, map animals
 #   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature, binned methods, ROAST
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#   segmentation_quality, cell_type_embedding, de_concordance}, benchmarking_all
+#   segmentation_quality, cell_type_embedding, gc_quantification, de_concordance}, benchmarking_all
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -628,9 +630,10 @@ rule segmentation_quality:
 # ---------------------------------------------------------------------------
 # UMAP coordinates and ASW of annotated cell types in the stored embedding,
 # cell type composition per sample, cell centroids (µm, DBSCAN in_tissue, GC zone)
-# for the spatial animals, and gene detection per sample x cell type plus
-# log-normalised expression for the spatial animals, per platform, for fig4.R
-# and fig5.R; panel gene summaries per sample x cell type for fig4ext_cell_type_markers.
+# for the spatial animals (all animals in gc_coords, for gc_quantification),
+# and gene detection per sample x cell type plus log-normalised expression for
+# the spatial animals, per platform, for fig4.R and fig5.R; panel gene summaries
+# per sample x cell type for fig4ext_cell_type_markers.
 # Input object from config cell_type_embedding: external object or the
 # spatial_annotate output, plus the GC zone object (platforms.*.zones.object,
 # e.g. spatial_merge_gc_zones output), unless overridden by config/dev_overrides.yaml
@@ -688,6 +691,7 @@ rule cell_type_embedding:
         exclusions  = "results/03_benchmarking/cell_type_embedding/{platform}/exclusions.rds",
         composition = "results/03_benchmarking/cell_type_embedding/{platform}/composition.rds",
         spatial     = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds",
+        gc_coords   = "results/03_benchmarking/cell_type_embedding/{platform}/gc_coords.rds",
         detection   = "results/03_benchmarking/cell_type_embedding/{platform}/gene_detection.rds",
         expression  = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_expression.rds",
         genes       = "results/03_benchmarking/cell_type_embedding/{platform}/spatial_genes.rds",
@@ -717,6 +721,58 @@ rule cell_type_embedding:
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --out_dir  {params.out_dir}     \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: gc_quantification
+# ---------------------------------------------------------------------------
+# GC segmentation per animal from cell_type_embedding gc_coords (all animals,
+# spatial platforms): DBSCAN on GC B units, then a smoothed GC B fraction mask;
+# default run plus one-at-a-time sensitivity runs (config gc_quantification).
+# Per-GC and per-animal tables, GC and tissue outlines of the map animals, Welch
+# t-tests on animal values, KO/WT ratios with 95% CIs, % change and sensitivity
+# CSVs. For fig5.R and fig5ext_gc_quantification.
+
+rule gc_quantification:
+    input:
+        script = "03_benchmarking/R/gc_quantification.R",
+        coords = expand("results/03_benchmarking/cell_type_embedding/{platform}/gc_coords.rds",
+                        platform = config["cell_type_embedding"]["spatial"]["platforms"])
+    output:
+        gcs         = "results/03_benchmarking/gc_quantification/gcs.rds",
+        animals     = "results/03_benchmarking/gc_quantification/animals.rds",
+        outlines    = "results/03_benchmarking/gc_quantification/outlines.rds",
+        welch       = "results/03_benchmarking/gc_quantification/welch_tests.csv",
+        ratio_ci    = "results/03_benchmarking/gc_quantification/ratio_ci.csv",
+        pct_change  = "results/03_benchmarking/gc_quantification/pct_change.csv",
+        sensitivity = "results/03_benchmarking/gc_quantification/sensitivity.csv"
+    log:
+        "logs/03_benchmarking/gc_quantification.log"
+    benchmark:
+        "benchmarks/03_benchmarking/gc_quantification.txt"
+    params:
+        configs    = _config_files(),
+        input_dir  = "results/03_benchmarking/cell_type_embedding",
+        out_dir    = "results/03_benchmarking/gc_quantification",
+        script_dir = "logs/03_benchmarking/gc_quantification/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 160000,
+        cpus_per_task   = 16,
+        runtime         = 120,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/gc_quantification_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}   \
+            --input_dir {params.input_dir} \
+            --out_dir   {params.out_dir}   \
             > {log} 2>&1
         """
 

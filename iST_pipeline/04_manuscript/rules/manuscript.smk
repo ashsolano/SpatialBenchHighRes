@@ -8,6 +8,7 @@
 #          results/03_benchmarking/cell_type_embedding/{platform}/       -> fig4
 #          results/03_benchmarking/de_concordance/                       -> fig4
 #          results/03_benchmarking/cell_type_embedding/{platform}/       -> fig5
+#          results/03_benchmarking/gc_quantification/                    -> fig5
 # Outputs: figures/fig{1,2,3,4,5}/*.pdf
 # Config keys used:
 #   config["stalign"]["matched_samples"] — aligned 8µm montage objects (fig2_qc)
@@ -345,19 +346,26 @@ rule fig4:
 # ---------------------------------------------------------------------------
 # Rule: fig5
 # ---------------------------------------------------------------------------
-# Panels: fig5_gc_zonation_maps, fig5_gc_zonation_legends
+# Panels: fig5_gc_zonation_maps, fig5_gc_zonation_legends, fig5_gc_density,
+#   fig5_gc_diameter (gc_quantification default run, WT and KO)
 # Each job runs its own copy of the script.
 
 rule fig5:
     input:
-        script  = "04_manuscript/R/fig5.R",
-        spatial = expand("results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds",
-                         platform = config["cell_type_embedding"]["spatial"]["platforms"]),
-        genes   = expand("results/03_benchmarking/cell_type_embedding/{platform}/spatial_genes.rds",
-                         platform = config["cell_type_embedding"]["spatial"]["platforms"])
+        script     = "04_manuscript/R/fig5.R",
+        helpers    = "04_manuscript/R/utils/plot_helpers.R",   # plot_gc_density(), plot_gc_diameter()
+        palettes   = "04_manuscript/R/utils/palettes.R",       # pal_condition
+        spatial    = expand("results/03_benchmarking/cell_type_embedding/{platform}/spatial_coords.rds",
+                            platform = config["cell_type_embedding"]["spatial"]["platforms"]),
+        genes      = expand("results/03_benchmarking/cell_type_embedding/{platform}/spatial_genes.rds",
+                            platform = config["cell_type_embedding"]["spatial"]["platforms"]),
+        gc_animals = "results/03_benchmarking/gc_quantification/animals.rds",
+        gcs        = "results/03_benchmarking/gc_quantification/gcs.rds"
     output:
-        maps    = "figures/fig5/fig5_gc_zonation_maps.pdf",
-        legends = "figures/fig5/fig5_gc_zonation_legends.pdf"
+        maps     = "figures/fig5/fig5_gc_zonation_maps.pdf",
+        legends  = "figures/fig5/fig5_gc_zonation_legends.pdf",
+        density  = "figures/fig5/fig5_gc_density.pdf",
+        diameter = "figures/fig5/fig5_gc_diameter.pdf"
     log:
         "logs/04_manuscript/fig5.log"
     benchmark:
@@ -365,6 +373,7 @@ rule fig5:
     params:
         configs    = _config_files(),
         input_dir  = "results/03_benchmarking/cell_type_embedding",
+        gc_dir     = "results/03_benchmarking/gc_quantification",
         out_dir    = "figures/fig5",
         script_dir = "logs/04_manuscript/scripts"
     envmodules:
@@ -382,6 +391,7 @@ rule fig5:
         Rscript --vanilla --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
+            --gc_dir    {params.gc_dir}    \
             --out_dir   {params.out_dir}   \
             > {log} 2>&1
         """

@@ -3,7 +3,7 @@
 # Inputs:   none
 # Outputs:  density_contour_bins, generate_density_plot(), de_text_mm, gene_labels(), theme_de,
 #           volcano_status_labels, volcano_data(), plot_de_volcano(), theme_plain_strips, tag_panels(),
-#           save_assembled() (in calling environment)
+#           save_assembled(), theme_gc, plot_gc_density(), plot_gc_diameter() (in calling environment)
 
 # Contour levels per platform; fewer for Visium HD (~15-19k genes)
 density_contour_bins <- c(VisiumHD = 6, MERSCOPE = 8, Xenium = 8)
@@ -121,6 +121,41 @@ plot_de_volcano <- function(d, fdr, x_breaks = c(-5, 0, 5), x_lim = max(abs(d$lo
     theme_de +
     theme(legend.position = "bottom", legend.box = "vertical", legend.spacing.y = unit(0, "mm"),
           legend.margin = margin(0, 0, 0, 0))
+}
+
+# ---- GC quantification panels (fig5, fig5ext_gc_quantification) ----
+# As fig4.R theme_fig4
+theme_gc <- theme(axis.line = element_line(colour = "black"), panel.border = element_blank(),
+                  panel.background = element_blank(), plot.background = element_blank(),
+                  strip.background = element_rect(colour = "black", fill = "white"), panel.spacing = unit(2, "mm"))
+
+# GC density: mean per condition with one point per animal (as fig4_tbx21_proportion)
+plot_gc_density <- function(d, condition_labels) {
+  m <- dplyr::summarise(d, density_mm2 = mean(density_mm2), .by = c(platform, condition))
+  ggplot(d, aes(condition, density_mm2, fill = condition)) +
+    geom_col(data = m, width = 0.65) +
+    geom_point(position = position_jitter(width = 0.12, height = 0, seed = 1),
+               shape = 21, colour = "black", size = 0.9, stroke = 0.25, alpha = 0.7) +
+    facet_wrap(~ platform, nrow = 1) +
+    scale_fill_manual(values = pal_condition, guide = "none") +
+    scale_x_discrete(labels = condition_labels) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.05))) +
+    labs(x = NULL, y = expression("GC density (mm"^-2 * ")")) +
+    theme_sb() +
+    theme_gc
+}
+
+# Diameter of all GCs: violin with a narrow box (as fig2ext_qc_violins)
+plot_gc_diameter <- function(d, condition_labels) {
+  ggplot(d, aes(condition, diameter_um, fill = condition)) +
+    geom_violin(alpha = 0.7, colour = NA, scale = "width", width = 0.85, trim = TRUE) +
+    geom_boxplot(width = 0.18, outlier.shape = NA, linewidth = 0.25) +
+    facet_wrap(~ platform, nrow = 1) +
+    scale_fill_manual(values = pal_condition, guide = "none") +
+    scale_x_discrete(labels = condition_labels) +
+    labs(x = NULL, y = "GC diameter (µm)") +
+    theme_sb() +
+    theme_gc
 }
 
 # ---- Assembled multi-panel figures ----

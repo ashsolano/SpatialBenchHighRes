@@ -706,8 +706,9 @@ cell_type_embedding:
     genes: [Bcl6, Aicda, Cd83]
     # Display only: mirror x, then rotate anticlockwise (degrees) into the Visium HD frame
     display:
-      merscope: {ko167: {rotate: 215}, wt713: {rotate: 282}}
-      xenium:   {ko167: {rotate: 88, mirror: true}, wt713: {rotate: 85, mirror: true}}
+      visiumhd: {ko168: {rotate: 270}}
+      merscope: {ko167: {rotate: 215}, wt713: {rotate: 282}, wt709: {rotate: 263, mirror: true}, ko168: {rotate: 225, mirror: true}}
+      xenium:   {ko167: {rotate: 88, mirror: true}, wt713: {rotate: 85, mirror: true}, wt709: {rotate: 355, mirror: true}, ko168: {rotate: 269, mirror: true}}
     # fig4_cell_type_maps: cells shuffled with seed; scattermore (pointsize, pixels
     # per panel); square window padded by pad; scale bar length in µm
     map:
@@ -839,3 +840,33 @@ de_concordance:
     ext_cell_types: [Naive B cells, GC B cells, Plasma B cells, T cells, NK cells, Macrophages, Granulocytes]
     ext_platforms: [merscope, xenium]
     ext_contrasts: [KovsCtrl, KovsWt]
+
+# ---------------------------------------------------------------------------
+# GC quantification (gc_quantification, fig5 GC panels, fig5ext_gc_quantification)
+# ---------------------------------------------------------------------------
+# Per animal (gc_coords, in_tissue units): DBSCAN on GC B units (method hybrid; skipped for mask), then GC B
+# fraction >= gc_frac after Gaussian smoothing (bandwidth_um) on a grid_um grid within tissue support (support_frac of
+# max smoothed density); connected components >= min_area_um2 are GCs (optional watershed, tolerance_um).
+# sensitivity: one-at-a-time alternatives to default. Maps: map_animals, scale bar in µm.
+gc_quantification:
+  default:
+    method: hybrid
+    eps_um: 25
+    min_pts: 10
+    grid_um: 4
+    bandwidth_um: 15
+    support_frac: 0.05
+    gc_frac: 0.5
+    min_area_um2: 1500
+    watershed: false
+    tolerance_um: 8
+  sensitivity:
+    method: [mask]
+    eps_um: [20, 40]
+    min_pts: [5, 20]
+    bandwidth_um: [10, 25]
+    gc_frac: [0.3, 0.7]
+    min_area_um2: [500, 5000]
+    watershed: [true]
+  map_animals: [wt709, wt713, ko167, ko168]
+  scale_bar_um: 1000

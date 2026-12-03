@@ -539,6 +539,13 @@ rule benchmarking_cell_type_embedding:
                            "marker_expression.rds"])
 
 
+rule benchmarking_gc_quantification:
+    input:
+        expand("results/03_benchmarking/gc_quantification/{file}",
+               file = ["gcs.rds", "animals.rds", "outlines.rds", "welch_tests.csv",
+                       "ratio_ci.csv", "pct_change.csv", "sensitivity.csv"])
+
+
 rule benchmarking_de_concordance:
     input:
         expand("results/03_benchmarking/de_concordance/{file}.rds",
@@ -576,6 +583,9 @@ rule benchmarking_all:
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
                            "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds",
                            "marker_expression.rds"]),
+        expand("results/03_benchmarking/gc_quantification/{file}",
+               file = ["gcs.rds", "animals.rds", "outlines.rds", "welch_tests.csv",
+                       "ratio_ci.csv", "pct_change.csv", "sensitivity.csv"]),
         expand("results/03_benchmarking/de_concordance/{file}.rds",
                file = ["de_tables", "treat", "logfc_pairs", "concordance",
                        "contrast_pairs", "contrast_concordance", "tbet_signature",
@@ -657,7 +667,9 @@ rule manuscript_fig4:
 rule manuscript_fig5:
     input:
         "figures/fig5/fig5_gc_zonation_maps.pdf",
-        "figures/fig5/fig5_gc_zonation_legends.pdf"
+        "figures/fig5/fig5_gc_zonation_legends.pdf",
+        "figures/fig5/fig5_gc_density.pdf",
+        "figures/fig5/fig5_gc_diameter.pdf"
 
 
 rule manuscript_all:
@@ -705,7 +717,9 @@ rule manuscript_all:
         "figures/fig4/fig4_tbet_treat.pdf",
         "figures/fig4/fig4_de_logfc_concordance.pdf",
         "figures/fig5/fig5_gc_zonation_maps.pdf",
-        "figures/fig5/fig5_gc_zonation_legends.pdf"
+        "figures/fig5/fig5_gc_zonation_legends.pdf",
+        "figures/fig5/fig5_gc_density.pdf",
+        "figures/fig5/fig5_gc_diameter.pdf"
 
 
 # ---------------------------------------------------------------------------
@@ -784,6 +798,12 @@ rule extended_fig4ext_cell_type_markers:
                file = config["cell_type_embedding"]["markers"]["platforms"] + ["fig4ext_cell_type_markers"])
 
 
+rule extended_fig5ext_gc_quantification:
+    input:
+        expand("extended_figures/fig5ext_gc_quantification/{panel}.pdf",
+               panel = ["maps", "density", "diameter", "fig5ext_gc_quantification"])
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -802,4 +822,5 @@ rule extended_all:
         rules.extended_fig4ext_de_ctrl_contrasts.input,
         rules.extended_fig4ext_de_roast.input,
         rules.extended_fig4ext_de_bins.input,
-        rules.extended_fig4ext_cell_type_markers.input
+        rules.extended_fig4ext_cell_type_markers.input,
+        rules.extended_fig5ext_gc_quantification.input

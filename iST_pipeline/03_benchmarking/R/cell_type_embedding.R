@@ -1,6 +1,6 @@
-# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm) with GC zones, gene detection/expression, spatial gene expression and panel gene summaries per cell type for one platform
+# Purpose: Cell type UMAP coordinates, ASW in the stored embedding, composition per sample, cell centroids (µm) with GC zones (spatial animals; all animals for GC quantification), gene detection/expression, spatial gene expression and panel gene summaries per cell type for one platform
 # Inputs:  config/config.yaml (cell_type_embedding, stalign, spatial_analysis.scale_factor), annotated object (and GC zone object) for --platform
-# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gene_detection,spatial_expression,spatial_genes,marker_expression}.rds
+# Outputs: --out_dir/{umap_coords,asw_repeats,asw_summary,asw_cluster,exclusions,composition,spatial_coords,gc_coords,gene_detection,spatial_expression,spatial_genes,marker_expression}.rds
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -182,18 +182,21 @@ gc_zone <- function(cell, cell_type) {
 # Empty tables for platforms without spatial coordinates
 spatial <- tibble()
 spatial_genes <- tibble()
+gc_coords <- tibble()
 if (is_spatial) {
-  spatial <- dat$meta |>
-    filter(animal_id %in% spt$animals) |>
+  all_units <- dat$meta |>
     left_join(dat$coords, by = "cell", relationship = "one-to-one") |>
     add_platform() |>
     mutate(x = x * um_per_unit(sample_name), y = y * um_per_unit(sample_name))
-  if (anyNA(spatial$x)) stop(sum(is.na(spatial$x)), " cells have no coordinates (or no microns_per_pixel)")
-  spatial <- spatial |>
+  if (anyNA(all_units$x)) stop(sum(is.na(all_units$x)), " cells have no coordinates (or no microns_per_pixel)")
+  all_units <- all_units |>
     group_by(sample_name) |>
     mutate(in_tissue = largest_cluster(x, y, spt$dbscan)) |>
     ungroup() |>
     mutate(gc_zone = gc_zone(cell, cell_type))
+  gc_coords <- dplyr::select(all_units, platform, platform_key, cell, sample_name, animal_id, condition, cell_type,
+                             x, y, in_tissue, gc_zone)
+  spatial <- filter(all_units, animal_id %in% spt$animals)
   print(as.data.frame(summarise(spatial, n = n(), removed = sum(!in_tissue), .by = sample_name)))
   print(as.data.frame(dplyr::count(filter(spatial, cell_type == "GC B cells"), sample_name, gc_zone)))
   keep <- dat$meta$animal_id %in% spt$animals
@@ -203,6 +206,7 @@ if (is_spatial) {
                           logexpr = log1p(counts / dat$map_genes$total[keep] * cfg$spatial_analysis$scale_factor))
 }
 saveRDS(spatial, file.path(opt$out_dir, "spatial_coords.rds"))
+saveRDS(gc_coords, file.path(opt$out_dir, "gc_coords.rds"))
 saveRDS(spatial_genes, file.path(opt$out_dir, "spatial_genes.rds"))
 
 # ---- Gene detection and expression ----

@@ -1,6 +1,7 @@
-# Purpose: Figure 5 panels: GC zonation maps (cell types with GC zones, Bcl6, Aicda, Cd83; whole tissue and ROI) and their legends
-# Inputs:  config/config.yaml (cell_type_embedding), results/03_benchmarking/cell_type_embedding/{platform}/{spatial_coords,spatial_genes}.rds
-# Outputs: figures/fig5/fig5_{gc_zonation_maps,gc_zonation_legends}.pdf
+# Purpose: Figure 5 panels: GC zonation maps (cell types with GC zones, Bcl6, Aicda, Cd83; whole tissue and ROI) and their legends; GC density and GC diameter, KO vs WT
+# Inputs:  config/config.yaml (cell_type_embedding), results/03_benchmarking/cell_type_embedding/{platform}/{spatial_coords,spatial_genes}.rds, results/03_benchmarking/gc_quantification/{animals,gcs}.rds
+# Outputs: figures/fig5/fig5_{gc_zonation_maps,gc_zonation_legends,gc_density,gc_diameter}.pdf
+# Extended figures: fig5ext_gc_quantification
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -14,10 +15,12 @@ suppressPackageStartupMessages({
 
 source("04_manuscript/R/utils/theme.R")
 source("04_manuscript/R/utils/palettes.R")
+source("04_manuscript/R/utils/plot_helpers.R")
 
 opt <- parse_args(OptionParser(option_list = list(
   make_option("--config", type = "character", default = "config/config.yaml"),
   make_option("--input_dir", type = "character", default = "results/03_benchmarking/cell_type_embedding"),
+  make_option("--gc_dir", type = "character", default = "results/03_benchmarking/gc_quantification"),
   make_option("--out_dir", type = "character", default = "figures/fig5")
 )))
 
@@ -320,3 +323,17 @@ ggsave(file.path(opt$out_dir, "fig5_gc_zonation_legends.pdf"), p_legends + plot_
        width = 60, height = 85, units = "mm", device = cairo_pdf, bg = "transparent")
 invisible(dev.off())
 message("Saved: fig5_gc_zonation_legends.pdf")
+
+# ---- fig5_gc_density, fig5_gc_diameter: default segmentation, WT and KO ----
+gc_conditions <- c(wt = "WT", ko = "KO")
+gc_data <- function(file) readRDS(file.path(opt$gc_dir, file)) |>
+  filter(run == "default", condition %in% names(gc_conditions)) |>
+  mutate(condition = factor(condition, names(gc_conditions)))
+
+save_gc_panel <- function(p, name) {
+  ggsave(file.path(opt$out_dir, paste0(name, ".pdf")), p,
+         width = 55, height = 40, units = "mm", device = cairo_pdf, bg = "transparent")
+  message("Saved: ", name, ".pdf")
+}
+save_gc_panel(plot_gc_density(gc_data("animals.rds"), gc_conditions), "fig5_gc_density")
+save_gc_panel(plot_gc_diameter(gc_data("gcs.rds"), gc_conditions), "fig5_gc_diameter")
