@@ -1,7 +1,7 @@
 # Purpose: Cross-platform benchmarking metrics and quality checks.
 # Rules:   dataset_summary, scrna_correlation, qc_metrics, qc_metrics_roi, qc_spatial, moransi,
 #          qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#          segmentation_quality, cell_type_embedding, gc_quantification, de_concordance
+#          segmentation_quality, cell_type_embedding, gc_quantification, gc_zone_recovery, de_concordance
 #
 # DAG (from 01_preprocessing binned objects; single job unless noted):
 #   dataset_summary      all platforms, all resolutions
@@ -14,6 +14,7 @@
 #   gene_comparison      all platforms, 8µm -> variance_partition
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
 #   gc_quantification    all spatial platforms; needs cell_type_embedding gc_coords
+#   gc_zone_recovery     one job per gc_zonation platform (MERSCOPE, Xenium); annotated objects
 #   de_concordance       pseudobulk_de outputs (MERSCOPE, Xenium; cells and 8um bins) + Visium HD fits and Tbet reference DE table (external)
 #
 # Config keys used:
@@ -28,11 +29,12 @@
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
 #   gc_quantification                            segmentation default, sensitivity alternatives, map animals
+#   gc_zonation                                  GC B subclustering, matched k, zone markers and rule
 #   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature, binned methods, ROAST
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#   segmentation_quality, cell_type_embedding, gc_quantification, de_concordance}, benchmarking_all
+#   segmentation_quality, cell_type_embedding, gc_quantification, gc_zone_recovery, de_concordance}, benchmarking_all
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -773,6 +775,53 @@ rule gc_quantification:
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: gc_zone_recovery
+# ---------------------------------------------------------------------------
+# Joint GC B subclustering of all animals per platform (config gc_zonation): Harmony
+# by sample, Leiden at the resolution giving each matched k, DZ/LZ zone call per
+# cluster from marker z-scores; zone marker detection. For fig5ext_gc_zonation.
+# Object as cell_type_embedding (config/dev_overrides.yaml applies).
+# Each job runs its own copy of the script.
+
+rule gc_zone_recovery:
+    wildcard_constraints:
+        platform = "|".join(config["gc_zonation"]["platforms"])
+    input:
+        script = "03_benchmarking/R/gc_zone_recovery.R",
+        utils  = "03_benchmarking/R/utils/cell_objects.R",
+        object = lambda wc: _cte_settings(wc.platform).get("object")
+                 or f"results/02_spatial_analysis/{_cte_settings(wc.platform)['method']}/annotated.rds"
+    output:
+        zones = "results/03_benchmarking/gc_zone_recovery/{platform}/zones.rds"
+    log:
+        "logs/03_benchmarking/gc_zone_recovery/{platform}.log"
+    benchmark:
+        "benchmarks/03_benchmarking/gc_zone_recovery/{platform}.txt"
+    params:
+        configs    = _config_files(),
+        out_dir    = "results/03_benchmarking/gc_zone_recovery/{platform}",
+        script_dir = "logs/03_benchmarking/gc_zone_recovery/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 192000,
+        cpus_per_task   = 8,
+        runtime         = 120,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/{wildcards.platform}_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config   {params.configs}     \
+            --platform {wildcards.platform} \
+            --out_dir  {params.out_dir}     \
             > {log} 2>&1
         """
 

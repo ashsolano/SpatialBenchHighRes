@@ -870,3 +870,28 @@ gc_quantification:
     watershed: [true]
   map_animals: [wt709, wt713, ko167, ko168]
   scale_bar_um: 1000
+
+# ---------------------------------------------------------------------------
+# GC zonation (gc_zone_recovery, fig5ext_gc_zonation)
+# ---------------------------------------------------------------------------
+# Joint GC B subclustering per platform: PCA (npcs) on cluster_assay, Harmony by sample, SNN on dims, Leiden (seed)
+# at the middle resolution giving each k (scan over resolution_grid). Cluster zone: DZ if mean DZ marker z > tau and
+# mean LZ marker z < -tau (LZ the reverse), else unassigned_label. Maps: largest GC of each map animal in one square
+# window (map_window_um, centred on the GC), scale bar in µm.
+gc_zonation:
+  platforms: [merscope, xenium]
+  cluster_assay: BANKSY
+  expression_assay: {merscope: Vizgen, xenium: Xenium}
+  npcs: 30
+  dims: 15
+  seed: 1
+  k: [2, 3, 4, 5]
+  resolution_grid: {from: 0.01, to: 0.30, by: 0.01}
+  markers:
+    DZ: [Aicda, Rrm1, Cdca8, Nek2, Pfn2, Lmo4, Akap12]
+    LZ: [Cd83, Cd86, Cd40, Cd38, Fcer2a]
+  tau: 0
+  unassigned_label: GC (unassigned)
+  map_animals: [wt713, ko167]
+  map_window_um: 650
+  scale_bar_um: 100

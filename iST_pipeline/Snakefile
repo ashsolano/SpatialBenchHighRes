@@ -546,6 +546,12 @@ rule benchmarking_gc_quantification:
                        "ratio_ci.csv", "pct_change.csv", "sensitivity.csv"])
 
 
+rule benchmarking_gc_zone_recovery:
+    input:
+        expand("results/03_benchmarking/gc_zone_recovery/{platform}/zones.rds",
+               platform = list(config["gc_zonation"]["platforms"]))
+
+
 rule benchmarking_de_concordance:
     input:
         expand("results/03_benchmarking/de_concordance/{file}.rds",
@@ -586,6 +592,8 @@ rule benchmarking_all:
         expand("results/03_benchmarking/gc_quantification/{file}",
                file = ["gcs.rds", "animals.rds", "outlines.rds", "welch_tests.csv",
                        "ratio_ci.csv", "pct_change.csv", "sensitivity.csv"]),
+        expand("results/03_benchmarking/gc_zone_recovery/{platform}/zones.rds",
+               platform = list(config["gc_zonation"]["platforms"])),
         expand("results/03_benchmarking/de_concordance/{file}.rds",
                file = ["de_tables", "treat", "logfc_pairs", "concordance",
                        "contrast_pairs", "contrast_concordance", "tbet_signature",
@@ -804,6 +812,11 @@ rule extended_fig5ext_gc_quantification:
                panel = ["maps", "density", "diameter", "fig5ext_gc_quantification"])
 
 
+rule extended_fig5ext_gc_zonation:
+    input:
+        rules.fig5ext_gc_zonation.output
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -823,4 +836,5 @@ rule extended_all:
         rules.extended_fig4ext_de_roast.input,
         rules.extended_fig4ext_de_bins.input,
         rules.extended_fig4ext_cell_type_markers.input,
-        rules.extended_fig5ext_gc_quantification.input
+        rules.extended_fig5ext_gc_quantification.input,
+        rules.extended_fig5ext_gc_zonation.input

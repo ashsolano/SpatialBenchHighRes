@@ -2,7 +2,7 @@
 #          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial,
 #          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts,
 #          fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers,
-#          fig5ext_gc_quantification
+#          fig5ext_gc_quantification, fig5ext_gc_zonation
 # Purpose: Extended manuscript figures from pre-computed benchmarking outputs
 #          (plotting only). Extended Data numbers are mapped in CLAUDE.md.
 # Inputs:  results/03_benchmarking/scrna_correlation/correlation_by_reference.rds
@@ -15,6 +15,8 @@
 #            bins_pairs,bins_concordance,bins_composition,bins_de_counts}.rds
 #          results/03_benchmarking/cell_type_embedding/{platform}/marker_expression.rds
 #          results/03_benchmarking/gc_quantification/{animals,gcs,outlines}.rds
+#          results/03_benchmarking/gc_zone_recovery/{platform}/zones.rds,
+#            results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,gc_coords}.rds
 # Config keys used (fig2ext rules; fig1ext WT animals are set upstream in
 # scrna_correlation.R from config["scrna"]["wt_ids"]):
 #   config["spatial_analysis"]["merscope_samples"]       — animal columns
@@ -25,13 +27,14 @@
 #   config["de_concordance"]                             — platforms, pairs and plot settings (fig4ext)
 #   config["cell_type_embedding"]["markers"]             — platforms and marker genes (fig4ext_cell_type_markers)
 #   config["gc_quantification"], config["cell_type_embedding"]["spatial"] — map animals, scale bar, display (fig5ext_gc_quantification)
+#   config["gc_zonation"]                                — platforms, k, markers, map animals, map window, scale bar (fig5ext_gc_zonation)
 # Targets (Snakefile): extended_fig1ext_scrna_correlation,
 #   extended_fig2ext_background, extended_fig2ext_probe_rank,
 #   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial,
 #   extended_fig4ext_de_logfc_concordance, extended_fig4ext_de_volcano,
 #   extended_fig4ext_de_ctrl_contrasts, extended_fig4ext_de_roast,
 #   extended_fig4ext_de_bins, extended_fig4ext_cell_type_markers,
-#   extended_fig5ext_gc_quantification, extended_all
+#   extended_fig5ext_gc_quantification, extended_fig5ext_gc_zonation, extended_all
 
 # ---------------------------------------------------------------------------
 # Rule: fig1ext_scrna_correlation
@@ -591,5 +594,67 @@ rule fig5ext_gc_quantification:
             --config  {params.configs} \
             --gc_dir  {params.gc_dir}  \
             --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig5ext_gc_zonation
+# ---------------------------------------------------------------------------
+# Supports: fig5.R — fig5_gc_zonation_maps
+# Panels: all-cell UMAP with the GC B cut-out by k = 2 zone; matched-k marker
+#   heatmaps with k = 2 log2 FC; zone marker detection; zone alluvia; example GCs
+#   across k (map animals); zone share per animal (MERSCOPE, Xenium); each as a
+#   PDF and assembled (A-F); zone, log2 FC, zone share and key number tables
+# Each job runs its own copy of the script.
+
+_GCZ_PLATFORMS = list(config["gc_zonation"]["platforms"])
+
+rule fig5ext_gc_zonation:
+    input:
+        script   = "04_manuscript/R/extended/fig5ext_gc_zonation.R",
+        helpers  = "04_manuscript/R/utils/plot_helpers.R",   # theme_gc, save_assembled()
+        palettes = "04_manuscript/R/utils/palettes.R",       # pal_gc_zone, pal_cell_type_display
+        zones    = expand("results/03_benchmarking/gc_zone_recovery/{platform}/zones.rds", platform = _GCZ_PLATFORMS),
+        cte      = expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}.rds", platform = _GCZ_PLATFORMS,
+                          file = ["umap_coords", "marker_expression", "gc_coords"]),
+        gcs      = "results/03_benchmarking/gc_quantification/gcs.rds",
+        animals  = "results/03_benchmarking/gc_quantification/animals.rds",
+        outlines = "results/03_benchmarking/gc_quantification/outlines.rds"
+    output:
+        expand("extended_figures/fig5ext_gc_zonation/{panel}.pdf",
+               panel = ["umap_subclusters", "zone_heatmaps", "marker_dotplot", "zone_alluvia", "gc_maps",
+                        "zone_share_animal", "fig5ext_gc_zonation"]),
+        expand("extended_figures/fig5ext_gc_zonation/{table}.csv",
+               table = ["zone_clusters", "k2_log2fc", "zone_share_animal", "key_numbers"])
+    log:
+        "logs/04_manuscript/extended/fig5ext_gc_zonation.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig5ext_gc_zonation.txt"
+    params:
+        configs    = _config_files(),
+        zone_dir   = "results/03_benchmarking/gc_zone_recovery",
+        cte_dir    = "results/03_benchmarking/cell_type_embedding",
+        gc_dir     = "results/03_benchmarking/gc_quantification",
+        out_dir    = "extended_figures/fig5ext_gc_zonation",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 48000,
+        cpus_per_task   = 2,
+        runtime         = 30,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig5ext_gc_zonation_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config   {params.configs}  \
+            --zone_dir {params.zone_dir} \
+            --cte_dir  {params.cte_dir}  \
+            --gc_dir   {params.gc_dir}   \
+            --out_dir  {params.out_dir}  \
             > {log} 2>&1
         """

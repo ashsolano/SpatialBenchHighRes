@@ -82,16 +82,16 @@ segment_animal <- function(d, s, keep_outlines = FALSE) {
   cl <- integer(nrow(d))
   if (s$method == "hybrid") cl[is_gc] <- denoise(d$x[is_gc], d$y[is_gc], s)
   r <- fraction_mask(d, if (s$method == "mask") is_gc else cl > 0, s)
-  gc_id <- ifelse(is_gc, r$unit_id, 0L)
+  unit_gc <- ifelse(is_gc, r$unit_id, 0L)
   lab <- r$label
   n <- max(lab, 0)
   idx <- which(lab > 0, arr.ind = TRUE)
   gcs <- tibble(gc_id = seq_len(n), area_um2 = tabulate(lab[lab > 0], nbins = n) * s$grid_um^2,
-                n_gc_b = tabulate(gc_id[gc_id > 0], nbins = n),
+                n_gc_b = tabulate(unit_gc[unit_gc > 0], nbins = n),
                 x = r$gx[as.vector(tapply(idx[, 1], lab[idx], mean))], y = r$gy[as.vector(tapply(idx[, 2], lab[idx], mean))]) |>
     mutate(diameter_um = 2 * sqrt(area_um2 / pi))
   animal <- tibble(n_units = nrow(d), n_gc_b = sum(is_gc), n_gc_b_noise = sum(is_gc & cl == 0 & s$method == "hybrid"),
-                   n_gc_b_in_gc = sum(gc_id > 0), tissue_area_mm2 = r$tissue_area / 1e6, n_gc = nrow(gcs),
+                   n_gc_b_in_gc = sum(unit_gc > 0), tissue_area_mm2 = r$tissue_area / 1e6, n_gc = nrow(gcs),
                    density_mm2 = n_gc / tissue_area_mm2, mean_diameter_um = mean(gcs$diameter_um),
                    median_diameter_um = median(gcs$diameter_um), total_gc_area_mm2 = sum(gcs$area_um2) / 1e6)
   list(gcs = gcs, animal = animal, outlines = if (keep_outlines) outline_parts(r))
