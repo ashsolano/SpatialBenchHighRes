@@ -704,11 +704,15 @@ cell_type_embedding:
     dbscan: {eps_um: 80, min_pts: 10}
     zone_labels: ["Dark zone", "Light zone"]
     genes: [Bcl6, Aicda, Cd83]
-    # Display only: mirror x, then rotate anticlockwise (degrees) into the Visium HD frame
+    # Display only: mirror x, then rotate anticlockwise (degrees) into the Visium HD frame.
+    # Animals without Visium HD: ko166/ctrl172 MERSCOPE long axis horizontal, Xenium registered to MERSCOPE;
+    # wt710/ctrl173/ctrl174 each section long axis horizontal (not matched across platforms)
     display:
       visiumhd: {ko168: {rotate: 270}}
-      merscope: {ko167: {rotate: 215}, wt713: {rotate: 282}, wt709: {rotate: 263, mirror: true}, ko168: {rotate: 225, mirror: true}}
-      xenium:   {ko167: {rotate: 88, mirror: true}, wt713: {rotate: 85, mirror: true}, wt709: {rotate: 355, mirror: true}, ko168: {rotate: 269, mirror: true}}
+      merscope: {ko167: {rotate: 215}, wt713: {rotate: 282}, wt709: {rotate: 263, mirror: true}, ko168: {rotate: 225, mirror: true},
+                 wt710: {rotate: 175}, ko166: {rotate: 53}, ctrl172: {rotate: 73}, ctrl173: {rotate: 145}, ctrl174: {rotate: 141}}
+      xenium:   {ko167: {rotate: 88, mirror: true}, wt713: {rotate: 85, mirror: true}, wt709: {rotate: 355, mirror: true}, ko168: {rotate: 269, mirror: true},
+                 wt710: {rotate: 110}, ko166: {rotate: 355, mirror: true}, ctrl172: {rotate: 35, mirror: true}, ctrl173: {rotate: 178}, ctrl174: {rotate: 90}}
     # fig4_cell_type_maps: cells shuffled with seed; scattermore (pointsize, pixels
     # per panel); square window padded by pad; scale bar length in µm
     map:
@@ -919,3 +923,22 @@ gc_gallery:
   gallery_mm: 136
   row_mm: 41
   scale_bar_um: 1000
+
+# ---------------------------------------------------------------------------
+# All-sample cell type maps (fig4ext_cell_type_maps_all)
+# ---------------------------------------------------------------------------
+# A: one row per platform, animals ordered by condition_order then ID, cell_type_embedding.spatial.map style
+# (display orientation, shared window, scale bar per tile); tiles sized so the widest row fills maps_w_mm with
+# spacing_mm gaps; scattermore pixels per tile, point size scaled from spatial.map. B: composition.rds stacked bars,
+# whole panel bars_h_mm tall. Sizes in mm.
+cell_type_maps_all:
+  platforms: [visiumhd, merscope, xenium]
+  condition_order: [wt, ko, ctrl]
+  maps_w_mm: 175
+  spacing_mm: 0.5
+  row_gap_mm: 2
+  raster_pixels: 1200
+  legend_ncol: 3
+  page_w_mm: 180
+  bars_h_mm: 45
+  bar_width: 0.6

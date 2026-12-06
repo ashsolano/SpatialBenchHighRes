@@ -806,6 +806,11 @@ rule extended_fig4ext_cell_type_markers:
                file = config["cell_type_embedding"]["markers"]["platforms"] + ["fig4ext_cell_type_markers"])
 
 
+rule extended_fig4ext_cell_type_maps_all:
+    input:
+        rules.fig4ext_cell_type_maps_all.output
+
+
 rule extended_fig5ext_gc_quantification:
     input:
         expand("extended_figures/fig5ext_gc_quantification/{panel}.pdf",
@@ -841,6 +846,7 @@ rule extended_all:
         rules.extended_fig4ext_de_roast.input,
         rules.extended_fig4ext_de_bins.input,
         rules.extended_fig4ext_cell_type_markers.input,
+        rules.extended_fig4ext_cell_type_maps_all.input,
         rules.extended_fig5ext_gc_quantification.input,
         rules.extended_fig5ext_gc_zonation.input,
         rules.extended_fig5ext_gc_gallery.input
