@@ -64,9 +64,10 @@ pal_condition <- c(
 )
 
 pal_segmentation <- c(
-  "Default"   = "#666666",
-  "Cellpose"  = "#0072B2",
-  "Proseg"    = "#009E73"
+  "Default"         = "#666666",
+  "Default-Proseg"  = "#009E73",
+  "Cellpose"        = "#0072B2",
+  "Cellpose-Proseg" = "#E69F00"
 )
 
 # DE status of a gene in two platforms (x and y axes of log2 FC comparisons)

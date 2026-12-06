@@ -118,7 +118,7 @@ merscope_proseg:
     ctrl173_batch9: /vast/projects/SpatialBench/segmentation/Proseg/proseg_merscope_G000218BenchmarkingBatch26_VMSC04501_region_0/output
     ctrl174_batch6: /vast/projects/SpatialBench/segmentation/Proseg/proseg_merscope_G000218Batch22FFMuSpleen_VMSC04501_region_1/output
     ko166_batch6: /vast/projects/SpatialBench/segmentation/Proseg/proseg_merscope_G000218Batch22FFMuSpleen_VMSC04501_region_2/output
-    ko167_batch10: /vast/projects/SpatialBench/segmentation/Proseg/proseg_merscope_G000218Batch22FFMuSpleen_VMSC04501_region_2/output
+    ko167_batch10: /vast/projects/SpatialBench/segmentation/Proseg/proseg_merscope_G000218ZalcensteinBatch27_VMSC04501_region_2/output
     ko168_batch9: /vast/projects/SpatialBench/segmentation/Proseg/proseg_merscope_G000218BenchmarkingBatch26_VMSC04501_region_2/output
 
 
@@ -511,7 +511,7 @@ annotations:
     "12": "Naive B cells"
     "13": "Naive B cells"
     "14": "Plasma B cells"
-    "15": "Macrophages"
+    "15": "NK cells"
     "16": "Naive B cells"
     "17": "Granulocytes"
     "18": "Macrophages"
@@ -529,7 +529,7 @@ annotations:
     "5": "Macrophages"
     "6": "GC B cells"
     "7": "Plasma B cells"
-    "8": "Naive B cells"
+    "8": "NK cells"
     "9": "Granulocytes"
     "10": "T cells"
     "11": "Naive B cells"
@@ -553,10 +553,72 @@ annotations:
     "7": "GC B cells"
     "8": "Plasma B cells"
     "9": "Granulocytes"
-  merscope_prosegv3_default:        {}
-  merscope_prosegv3_cellpose:       {}
-  xenium_batch34_prosegv3_default:  {}
-  xenium_batch34_prosegv3_cellpose: {}
+  merscope_prosegv3_default:
+    "1": "Naive B cells"
+    "2": "Macrophages"
+    "3": "Macrophages"
+    "4": "T cells"
+    "5": "Macrophages"
+    "6": "NK cells"
+    "7": "Macrophages"
+    "8": "Naive B cells"
+    "9": "Plasma B cells"
+    "10": "GC B cells"
+    "11": "T cells"
+    "12": "Macrophages"
+    "13": "GC B cells"
+    "14": "T cells"
+    "15": "Granulocytes"
+    "16": "Macrophages"
+  merscope_prosegv3_cellpose:
+    "1": "Naive B cells"
+    "2": "Macrophages"
+    "3": "Macrophages"
+    "4": "T cells"
+    "5": "T cells"
+    "6": "T cells"
+    "7": "NK cells"
+    "8": "GC B cells"
+    "9": "Macrophages"
+    "10": "Plasma B cells"
+    "11": "Granulocytes"
+    "12": "Naive B cells"
+    "13": "T cells"
+    "14": "Macrophages"
+    "15": "Macrophages"
+    "16": "GC B cells"
+    "17": "T cells"
+    "18": "Naive B cells"
+    "19": "Macrophages"
+  xenium_batch34_prosegv3_default:
+    "1": "Naive B cells"
+    "2": "NK cells"
+    "3": "T cells"
+    "4": "Granulocytes"
+    "5": "Macrophages"
+    "6": "Macrophages"
+    "7": "Macrophages"
+    "8": "Plasma B cells"
+    "9": "GC B cells"
+    "10": "Naive B cells"
+    "11": "Naive B cells"
+    "12": "Macrophages"
+  xenium_batch34_prosegv3_cellpose:
+    "1": "Naive B cells"
+    "2": "T cells"
+    "3": "Macrophages"
+    "4": "NK cells"
+    "5": "Macrophages"
+    "6": "Macrophages"
+    "7": "Macrophages"
+    "8": "Plasma B cells"
+    "9": "GC B cells"
+    "10": "Naive B cells"
+    "11": "Naive B cells"
+    "12": "Macrophages"
+    "13": "Macrophages"
+    "14": "Granulocytes"
+    "15": "T cells"
 
 
 # ---------------------------------------------------------------------------
@@ -590,26 +652,98 @@ gc_zones:
 # ---------------------------------------------------------------------------
 # 03_benchmarking — segmentation quality comparison
 # ---------------------------------------------------------------------------
-# Pre-computed summary metrics CSVs produced by the segmentation analysis
-# workflow (external, not pipeline outputs). Their paths are flagged here so
-# segmentation_quality.R can be run reproducibly without hardcoded paths.
-# scrna_path: scGEM (10x scRNA-seq) reference used for negative marker purity.
-# scrna_celltype_col: cell type column in the scRNA object (Bcell_subcluster_combined).
-# celltype_col: cell type column in the annotated spatial Seurat objects.
-# xenium_keep_samples: Sample IDs to retain from the Xenium metrics CSV
-#   (batch34 regions only; these match the 'Sample' column in the CSV).
+# One segmentation_quality job per platform x method; fig3 plots them in config order.
+# methods: workflow method key (output path) -> display label.
+# metrics: final summary metrics tables (external, figure3/scripts outputs);
+#   columns: "<metric> - <metrics_column>" CSV column prefix -> display name;
+#   percent: metrics stored as a proportion (x100).
+# purity: negative markers = reference cell type genes with positive fraction
+#   < max_ratio_cells; cell types need >= min_cells in sample and reference.
+# mecr_markers: marker groups; MECR over gene pairs from different groups.
+# Per method: object, columns (object column -> workflow name), reduction (UMAP)
+#   and sample_values (object sample value -> config sample key); columns and
+#   reduction default per platform. An override block (config/dev_overrides.yaml)
+#   replaces these keys.
 segmentation_comp:
-  merscope_metrics_csv: /vast/projects/SpatialBench/analysis/segmentation_comparison/merscope_summary_metrics_merged_filtered_final.csv
-  xenium_metrics_csv: /vast/projects/SpatialBench/analysis/segmentation_comparison/xenium_summary_metrics_merged_filtered.csv
   scrna_path: /vast/projects/SpatialBench/scGEM_subcluster/scGEM_seu.rds
   scrna_celltype_col: Bcell_subcluster_combined
-  celltype_col: cell_type
-  xenium_keep_samples:
-    - 0032118__Region_1
-    - 0032118__Region_2
-    - 0032118__Region_3
-    - 0032118__Region_4
-    - 0032118__Region_5
+  methods:
+    default:         Default
+    default_proseg:  Default-Proseg
+    cellpose:        Cellpose
+    cellpose_proseg: Cellpose-Proseg
+  cell_types: [Naive B cells, Plasma B cells, GC B cells, T cells, NK cells, Macrophages, Granulocytes]
+  metrics:
+    columns:
+      "Cell count":                    Total cell count
+      "Cell Area - median (um^2)":     "Cell Area (µm²)"
+      "Transcripts within a cell (%)": Transcripts assigned (%)
+      "Transcripts per cell - median": Transcripts per cell
+    percent: ["Transcripts within a cell (%)"]
+  purity:
+    min_cells: 3
+    max_ratio_cells: 0.005
+  mecr_markers:
+    T cells:        [Cd3d, Cd3e, Trac, Cd4, Cd8a, Foxp3]
+    B cells:        [Cd19, Cd22, Cr2, Ighd, Fcer2a, Cd72, Bcr]
+    GC cells:       [Bcl6, Aicda, Rgs13, Cd83]
+    Plasma B cells: [Jchain, Cd38]
+    Macrophages:    [Csf1r, Adgre1, Cd68, Ifi30, Mmp12, Cd209b, Siglech]
+    Granulocytes:   [Ngp, S100a9, Ffar2]
+  platforms:
+    merscope:
+      label: MERSCOPE
+      assay: Vizgen
+      metrics_csv: /vast/projects/SpatialBench/spatialbench_revisions/figure3/tables/final/merscope_summary_metrics_merged_filtered_key_metrics.csv
+      # metrics CSV Sample -> config sample key (identical for MERSCOPE)
+      metrics_sample_values: {}
+      defaults: {columns: {cell_type: cell_type, sample: animal_id}, reduction: umap_harmony}
+      methods:
+        default:
+          metrics_column: Vizgen
+          object: results/02_spatial_analysis/merscope_default/annotated.rds
+          sample_values: {ctrl172: ctrl172_batch10, ctrl173: ctrl173_batch9, ctrl174: ctrl174_batch6, ko166: ko166_batch6, ko167: ko167_batch10, ko168: ko168_batch9, wt709: wt709_batch13, wt710: wt710_batch13, wt713: wt713_batch13}
+        default_proseg:
+          metrics_column: Proseg_v3_Default
+          object: results/02_spatial_analysis/merscope_prosegv3_default/annotated.rds
+          sample_values: {ctrl172: ctrl172_batch10, ctrl173: ctrl173_batch9, ctrl174: ctrl174_batch6, ko166: ko166_batch6, ko167: ko167_batch10, ko168: ko168_batch9, wt709: wt709_batch13, wt710: wt710_batch13, wt713: wt713_batch13}
+        cellpose:
+          metrics_column: Cellpose
+          object: results/02_spatial_analysis/merscope_cellpose/annotated.rds
+          sample_values: {ctrl172: ctrl172_batch10, ctrl173: ctrl173_batch9, ctrl174: ctrl174_batch6, ko166: ko166_batch6, ko167: ko167_batch10, ko168: ko168_batch9, wt709: wt709_batch13, wt710: wt710_batch13, wt713: wt713_batch13}
+        cellpose_proseg:
+          metrics_column: Proseg_v3_Cellpose
+          object: results/02_spatial_analysis/merscope_prosegv3_cellpose/annotated.rds
+          sample_values: {ctrl172: ctrl172_batch10, ctrl173: ctrl173_batch9, ctrl174: ctrl174_batch6, ko166: ko166_batch6, ko167: ko167_batch10, ko168: ko168_batch9, wt709: wt709_batch13, wt710: wt710_batch13, wt713: wt713_batch13}
+    xenium:
+      label: Xenium
+      assay: Xenium
+      metrics_csv: /vast/projects/SpatialBench/spatialbench_revisions/figure3/tables/final/xenium_summary_metrics_merged_filtered_key_metrics.csv
+      metrics_sample_values: {wt709_batch34: wt709__batch34__0032118, wt710_batch34: wt710__batch34__0032118, ctrl172_batch34: ctrl172_batch34__0032118, ctrl173_batch34: ctrl173_batch34__0032118, ctrl174_batch34: ctrl174__batch34__0032118}
+      defaults: {columns: {cell_type: cell_type, sample: animal_id}, reduction: umap_harmony}
+      methods:
+        # TODO: the figure uses the raw instrument segmentation (dev_overrides object);
+        # xenium_batch34_default is the disable_stains re-segmentation.
+        default:
+          metrics_column: Xenium
+          object: results/02_spatial_analysis/xenium_batch34_default/annotated.rds
+          sample_values: {wt709: wt709__batch34__0032118, wt710: wt710__batch34__0032118, ctrl172: ctrl172_batch34__0032118, ctrl173: ctrl173_batch34__0032118, ctrl174: ctrl174__batch34__0032118}
+        default_proseg:
+          metrics_column: Proseg_v3_Default
+          object: results/02_spatial_analysis/xenium_batch34_prosegv3_default/annotated.rds
+          sample_values: {wt709: wt709__batch34__0032118, wt710: wt710__batch34__0032118, ctrl172: ctrl172_batch34__0032118, ctrl173: ctrl173_batch34__0032118, ctrl174: ctrl174__batch34__0032118}
+        cellpose:
+          metrics_column: Cellpose
+          object: results/02_spatial_analysis/xenium_batch34_cellpose/annotated.rds
+          sample_values: {wt709: wt709__batch34__0032118, wt710: wt710__batch34__0032118, ctrl172: ctrl172_batch34__0032118, ctrl173: ctrl173_batch34__0032118, ctrl174: ctrl174__batch34__0032118}
+        cellpose_proseg:
+          metrics_column: Proseg_v3_Cellpose
+          object: results/02_spatial_analysis/xenium_batch34_prosegv3_cellpose/annotated.rds
+          sample_values: {wt709: wt709__batch34__0032118, wt710: wt710__batch34__0032118, ctrl172: ctrl172_batch34__0032118, ctrl173: ctrl173_batch34__0032118, ctrl174: ctrl174__batch34__0032118}
+  umap:
+    seed: 1
+    raster_pointsize: 1
+    raster_pixels: 512
 
 
 # ---------------------------------------------------------------------------

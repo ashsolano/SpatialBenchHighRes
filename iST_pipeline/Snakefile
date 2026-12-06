@@ -521,12 +521,11 @@ rule benchmarking_variance_partition:
 
 rule benchmarking_segmentation_quality:
     input:
-        "results/03_benchmarking/segmentation_quality/metrics_long.rds",
-        "results/03_benchmarking/segmentation_quality/umap_coords.rds",
-        "results/03_benchmarking/segmentation_quality/cell_type_counts.rds",
-        "results/03_benchmarking/segmentation_quality/mecr_table.rds",
-        "results/03_benchmarking/segmentation_quality/purity_summary.rds",
-        "results/03_benchmarking/segmentation_quality/purity_ct.rds"
+        expand("results/03_benchmarking/segmentation_quality/{platform}/{method}/{file}.rds",
+               platform = list(config["segmentation_comp"]["platforms"]),
+               method   = list(config["segmentation_comp"]["methods"]),
+               file     = ["metrics", "umap_coords", "composition", "mecr",
+                          "purity", "purity_ct", "purity_sample"])
 
 
 rule benchmarking_cell_type_embedding:
@@ -577,12 +576,11 @@ rule benchmarking_all:
         "results/03_benchmarking/gene_comparison/counts_mat.rds",
         "results/03_benchmarking/variance_partition/permanova_results.rds",
         "results/03_benchmarking/variance_partition/variance_explained.rds",
-        "results/03_benchmarking/segmentation_quality/metrics_long.rds",
-        "results/03_benchmarking/segmentation_quality/umap_coords.rds",
-        "results/03_benchmarking/segmentation_quality/cell_type_counts.rds",
-        "results/03_benchmarking/segmentation_quality/mecr_table.rds",
-        "results/03_benchmarking/segmentation_quality/purity_summary.rds",
-        "results/03_benchmarking/segmentation_quality/purity_ct.rds",
+        expand("results/03_benchmarking/segmentation_quality/{platform}/{method}/{file}.rds",
+               platform = list(config["segmentation_comp"]["platforms"]),
+               method   = list(config["segmentation_comp"]["methods"]),
+               file     = ["metrics", "umap_coords", "composition", "mecr",
+                          "purity", "purity_ct", "purity_sample"]),
         expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
@@ -646,14 +644,13 @@ rule manuscript_fig2_gene_comparison:
 
 rule manuscript_fig3:
     input:
-        "figures/fig3/metrics_merscope.pdf",
-        "figures/fig3/metrics_xenium.pdf",
-        "figures/fig3/umap_merscope.pdf",
-        "figures/fig3/umap_xenium.pdf",
-        "figures/fig3/cell_counts.pdf",
-        "figures/fig3/mecr.pdf",
-        "figures/fig3/purity_dotplot.pdf",
-        "figures/fig3/purity_heatmap.pdf"
+        "figures/fig3/fig3_metrics_merscope.pdf",
+        "figures/fig3/fig3_metrics_xenium.pdf",
+        "figures/fig3/fig3_mecr.pdf",
+        "figures/fig3/fig3_purity_scatter.pdf",
+        "figures/fig3/fig3_purity_heatmap.pdf",
+        "figures/fig3/fig3_umaps.pdf",
+        "figures/fig3/fig3_cell_type_proportions.pdf"
 
 
 rule manuscript_fig4:
@@ -704,14 +701,13 @@ rule manuscript_all:
         "figures/fig2/avgexpr_scatter_visiumhd_merscope.pdf",
         "figures/fig2/avgexpr_scatter_visiumhd_xenium.pdf",
         "figures/fig2/avgexpr_scatter_merscope_xenium.pdf",
-        "figures/fig3/metrics_merscope.pdf",
-        "figures/fig3/metrics_xenium.pdf",
-        "figures/fig3/umap_merscope.pdf",
-        "figures/fig3/umap_xenium.pdf",
-        "figures/fig3/cell_counts.pdf",
-        "figures/fig3/mecr.pdf",
-        "figures/fig3/purity_dotplot.pdf",
-        "figures/fig3/purity_heatmap.pdf",
+        "figures/fig3/fig3_metrics_merscope.pdf",
+        "figures/fig3/fig3_metrics_xenium.pdf",
+        "figures/fig3/fig3_mecr.pdf",
+        "figures/fig3/fig3_purity_scatter.pdf",
+        "figures/fig3/fig3_purity_heatmap.pdf",
+        "figures/fig3/fig3_umaps.pdf",
+        "figures/fig3/fig3_cell_type_proportions.pdf",
         "figures/fig4/fig4_umaps.pdf",
         "figures/fig4/fig4_asw.pdf",
         "figures/fig4/fig4_cell_type_maps.pdf",

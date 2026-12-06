@@ -12,6 +12,7 @@
 #   qc_backgrounds       MERSCOPE + Xenium, filtered 8µm; needs moransi
 #   probe_rank           MERSCOPE + Xenium, 8µm
 #   gene_comparison      all platforms, 8µm -> variance_partition
+#   segmentation_quality one job per segmentation_comp platform x method; annotated objects + final metrics tables
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
 #   gc_quantification    all spatial platforms; needs cell_type_embedding gc_coords
 #   gc_zone_recovery     one job per gc_zonation platform (MERSCOPE, Xenium); annotated objects
@@ -28,6 +29,7 @@
 #   cell_type_embedding                          platforms, objects, silhouette, spatial, expression and marker settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
+#   segmentation_comp                            metrics tables, methods, objects, MECR markers, purity settings, scRNA reference
 #   gc_quantification                            segmentation default, sensitivity alternatives, map animals
 #   gc_zonation                                  GC B subclustering, matched k, zone markers and rule
 #   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature, binned methods, ROAST
@@ -57,6 +59,13 @@ def _binning_inputs(platforms, resolutions, filtered = False):
             suffix   = suffix,
         )
     return inputs
+
+
+def _config_files():
+    """config/config.yaml plus any --configfile files, comma-separated in merge
+    order, for scripts that read the config themselves (cell_type_embedding.R, fig4.R)."""
+    extra = [str(f) for f in workflow.overwrite_configfiles if str(f) != "config/config.yaml"]
+    return ",".join(["config/config.yaml"] + extra)
 
 
 def _qc_bg_samples(platform):
@@ -580,49 +589,60 @@ rule variance_partition:
 # ---------------------------------------------------------------------------
 # Rule: segmentation_quality
 # ---------------------------------------------------------------------------
-# Morphology, UMAP, composition, MECR and negative-marker purity for the six
-# annotated segmentation objects (Xenium batch34 and MERSCOPE x 3 methods).
-# Summary-metrics CSVs and scRNA reference are external; paths are set under
-# config segmentation_comp (see segmentation_quality.R header).
+# Summary metrics, UMAP coordinates, cell type composition, MECR and
+# negative-marker purity (pooled, per cell type, per sample) for one platform x
+# segmentation method (config segmentation_comp). Metrics come from the final
+# summary metrics tables (external); input object is the spatial_annotate output
+# unless overridden by config/dev_overrides.yaml (--configfile).
+# Each job runs its own copy of the script.
+
+def _seg_settings(platform, method):
+    """Method block of config["segmentation_comp"] with platform defaults and override applied."""
+    p = config["segmentation_comp"]["platforms"][platform]
+    m = dict(p.get("defaults") or {})
+    m.update(p["methods"][method])
+    m.update(m.pop("override", None) or {})
+    return m
+
 
 rule segmentation_quality:
+    wildcard_constraints:
+        platform = "|".join(config["segmentation_comp"]["platforms"]),
+        method   = "|".join(config["segmentation_comp"]["methods"])
     input:
-        expand(
-            "results/02_spatial_analysis/{method}/annotated_final.rds",
-            method = [
-                "xenium_batch34_default", "xenium_batch34_cellpose", "xenium_batch34_proseg",
-                "merscope_default",       "merscope_cellpose",       "merscope_proseg",
-            ],
-        )
+        script  = "03_benchmarking/R/segmentation_quality.R",
+        object  = lambda wc: _seg_settings(wc.platform, wc.method)["object"],
+        metrics = lambda wc: config["segmentation_comp"]["platforms"][wc.platform]["metrics_csv"],
+        scrna   = config["segmentation_comp"]["scrna_path"]
     output:
-        metrics_long     = "results/03_benchmarking/segmentation_quality/metrics_long.rds",
-        umap_coords      = "results/03_benchmarking/segmentation_quality/umap_coords.rds",
-        cell_type_counts = "results/03_benchmarking/segmentation_quality/cell_type_counts.rds",
-        mecr_table       = "results/03_benchmarking/segmentation_quality/mecr_table.rds",
-        purity_summary   = "results/03_benchmarking/segmentation_quality/purity_summary.rds",
-        purity_ct        = "results/03_benchmarking/segmentation_quality/purity_ct.rds"
+        expand("results/03_benchmarking/segmentation_quality/{{platform}}/{{method}}/{file}.rds",
+               file = ["metrics", "umap_coords", "composition", "mecr",
+                       "purity", "purity_ct", "purity_sample"])
     log:
-        "logs/03_benchmarking/segmentation_quality.log"
+        "logs/03_benchmarking/segmentation_quality/{platform}_{method}.log"
     benchmark:
-        "benchmarks/03_benchmarking/segmentation_quality.txt"
+        "benchmarks/03_benchmarking/segmentation_quality/{platform}_{method}.txt"
     params:
-        out_dir = "results/03_benchmarking/segmentation_quality"
+        configs    = _config_files(),
+        out_dir    = "results/03_benchmarking/segmentation_quality/{platform}/{method}",
+        script_dir = "logs/03_benchmarking/segmentation_quality/scripts"
     envmodules:
-        "R/4.4.1",
-        "geos/3.12.1",
-        "hdf5/1.12.3",
-        "proj/9.4.0",
-        "gdal/3.9.0"
+        "R/4.4.1"
     resources:
-        mem_mb        = 500000,
-        cpus_per_task = 16,
-        runtime       = 480,
-        slurm_partition     = "regular"
+        mem_mb          = 64000,
+        cpus_per_task   = 1,
+        runtime         = 30,
+        slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/segmentation_quality.R \
-            --config  config/config.yaml \
-            --out_dir {params.out_dir}   \
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/{wildcards.platform}_{wildcards.method}_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config   {params.configs}     \
+            --platform {wildcards.platform} \
+            --method   {wildcards.method}   \
+            --out_dir  {params.out_dir}     \
             > {log} 2>&1
         """
 
@@ -650,13 +670,6 @@ _CTE_RESOURCES = {
     "merscope": {"mem_mb": 64000,  "cpus_per_task": 2, "runtime": 60},
     "xenium":   {"mem_mb": 64000,  "cpus_per_task": 2, "runtime": 60},
 }
-
-
-def _config_files():
-    """config/config.yaml plus any --configfile files, comma-separated in merge
-    order, for scripts that read the config themselves (cell_type_embedding.R, fig4.R)."""
-    extra = [str(f) for f in workflow.overwrite_configfiles if str(f) != "config/config.yaml"]
-    return ",".join(["config/config.yaml"] + extra)
 
 
 def _cte_settings(platform):

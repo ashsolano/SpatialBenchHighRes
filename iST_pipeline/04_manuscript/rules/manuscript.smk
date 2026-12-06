@@ -16,6 +16,7 @@
 #   ROI_SIZE_LABEL (Snakefile)           — ROI size suffix for fig2_qc files
 #   config["cell_type_embedding"]        — platforms, UMAP, composition, spatial map and expression settings (fig4);
 #                                          spatial platforms, animals, display and zonation settings (fig5)
+#   config["segmentation_comp"]          — platforms, methods, cell types and UMAP settings (fig3)
 #   config["de_concordance"]             — DE platforms, FDR, TREAT thresholds, pairs and plot settings (fig4)
 # Targets (Snakefile): manuscript_{fig1,fig2_qc,fig2_background,fig2_gene_comparison,fig3,fig4,fig5,all}
 
@@ -224,46 +225,48 @@ rule fig2_gene_comparison:
 # ---------------------------------------------------------------------------
 # Rule: fig3
 # ---------------------------------------------------------------------------
-# Panels: metrics_{merscope,xenium}, umap_{merscope,xenium}, cell_counts, mecr,
-#   purity_dotplot, purity_heatmap
-# Purity panels are skipped when purity_summary.rds / purity_ct.rds are empty
-# (segmentation_quality.R ran without a valid scRNA reference).
+# Panels: fig3_metrics_merscope, fig3_metrics_xenium, fig3_mecr, fig3_purity_scatter,
+#         fig3_purity_heatmap, fig3_umaps, fig3_cell_type_proportions
+# Each job runs its own copy of the script.
 
 rule fig3:
     input:
-        script           = "04_manuscript/R/fig3.R",
-        metrics_long     = "results/03_benchmarking/segmentation_quality/metrics_long.rds",
-        umap_coords      = "results/03_benchmarking/segmentation_quality/umap_coords.rds",
-        cell_type_counts = "results/03_benchmarking/segmentation_quality/cell_type_counts.rds",
-        mecr_table       = "results/03_benchmarking/segmentation_quality/mecr_table.rds",
-        purity_summary   = "results/03_benchmarking/segmentation_quality/purity_summary.rds",
-        purity_ct        = "results/03_benchmarking/segmentation_quality/purity_ct.rds"
+        script  = "04_manuscript/R/fig3.R",
+        results = expand("results/03_benchmarking/segmentation_quality/{platform}/{method}/{file}.rds",
+                         platform = list(config["segmentation_comp"]["platforms"]),
+                         method   = list(config["segmentation_comp"]["methods"]),
+                         file     = ["metrics", "umap_coords", "composition", "mecr", "purity", "purity_ct"])
     output:
-        metrics_merscope = "figures/fig3/metrics_merscope.pdf",
-        metrics_xenium   = "figures/fig3/metrics_xenium.pdf",
-        umap_merscope    = "figures/fig3/umap_merscope.pdf",
-        umap_xenium      = "figures/fig3/umap_xenium.pdf",
-        cell_counts      = "figures/fig3/cell_counts.pdf",
-        mecr             = "figures/fig3/mecr.pdf",
-        purity_dotplot   = "figures/fig3/purity_dotplot.pdf",
-        purity_heatmap   = "figures/fig3/purity_heatmap.pdf"
+        metrics_merscope = "figures/fig3/fig3_metrics_merscope.pdf",
+        metrics_xenium   = "figures/fig3/fig3_metrics_xenium.pdf",
+        mecr             = "figures/fig3/fig3_mecr.pdf",
+        purity_scatter   = "figures/fig3/fig3_purity_scatter.pdf",
+        purity_heatmap   = "figures/fig3/fig3_purity_heatmap.pdf",
+        umaps            = "figures/fig3/fig3_umaps.pdf",
+        proportions      = "figures/fig3/fig3_cell_type_proportions.pdf"
     log:
         "logs/04_manuscript/fig3.log"
     benchmark:
         "benchmarks/04_manuscript/fig3.txt"
     params:
-        input_dir = "results/03_benchmarking/segmentation_quality",
-        out_dir   = "figures/fig3"
+        configs    = _config_files(),
+        input_dir  = "results/03_benchmarking/segmentation_quality",
+        out_dir    = "figures/fig3",
+        script_dir = "logs/04_manuscript/scripts"
     envmodules:
         "R/4.4.1"
     resources:
-        mem_mb        = 32000,
-        cpus_per_task = 4,
-        runtime       = 30,
-        slurm_partition     = "regular"
+        mem_mb          = 32000,
+        cpus_per_task   = 1,
+        runtime         = 30,
+        slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig3_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
             > {log} 2>&1
