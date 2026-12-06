@@ -210,6 +210,7 @@ profiles/
       fig4ext_de_bins.R                Fig 4 extended: cell-segmented vs 8 µm binned GC B proportion, DE and ROAST
       fig5ext_gc_quantification.R      Fig 5 extended: GC segmentation maps; GC density and diameter with CTRL
       fig5ext_gc_zonation.R            Fig 5 extended: GC B subclustering, zone calls across k, example GCs and zone share
+      fig5ext_gc_gallery.R             Fig 5 extended: per-platform GC gallery; full-tissue maps and largest GCs by zone
   rules/
     manuscript.smk               Snakemake rules for manuscript figure targets
     extended.smk                 Snakemake rules for extended figure targets

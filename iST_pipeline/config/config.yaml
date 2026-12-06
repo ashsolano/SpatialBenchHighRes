@@ -895,3 +895,27 @@ gc_zonation:
   map_animals: [wt713, ko167]
   map_window_um: 650
   scale_bar_um: 100
+
+# ---------------------------------------------------------------------------
+# GC gallery (fig5ext_gc_gallery)
+# ---------------------------------------------------------------------------
+# One page per platform: per animal, full-tissue map (cell_type_embedding.spatial.map style, 1 mm scale bar) and the
+# largest n_col x n_row GCs by area with >= min_gc_b GC B units (gc_quantification default run). Zones: k = zone_k
+# rule labels (gc_zone_recovery) for gc_zonation platforms; Visium HD gc_coords gc_zone (visiumhd_zones), unlabelled
+# GC B units as gc_zonation.unassigned_label. Both zones: DZ and LZ fractions >= min_zone_frac (CSV only).
+# Gallery units as fixed dots (dot_mm, on the page); sizes in mm.
+gc_gallery:
+  platforms: [visiumhd, merscope, xenium]
+  animals: [wt709, wt713, ko167, ko168]
+  zone_k: 2
+  visiumhd_zones: {Dark zone: DZ, Light zone: LZ}
+  min_gc_b: 30
+  min_zone_frac: 0.1
+  n_col: 13
+  n_row: 3
+  dot_mm: {visiumhd: 0.8, merscope: 0.6, xenium: 0.6}
+  page_mm: [180, 180]
+  map_mm: 38
+  gallery_mm: 136
+  row_mm: 41
+  scale_bar_um: 1000

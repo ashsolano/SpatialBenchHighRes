@@ -817,6 +817,11 @@ rule extended_fig5ext_gc_zonation:
         rules.fig5ext_gc_zonation.output
 
 
+rule extended_fig5ext_gc_gallery:
+    input:
+        rules.fig5ext_gc_gallery.output
+
+
 rule extended_all:
     input:
         "extended_figures/fig1ext_scrna_correlation/scrna_correlation_grid.pdf",
@@ -837,4 +842,5 @@ rule extended_all:
         rules.extended_fig4ext_de_bins.input,
         rules.extended_fig4ext_cell_type_markers.input,
         rules.extended_fig5ext_gc_quantification.input,
-        rules.extended_fig5ext_gc_zonation.input
+        rules.extended_fig5ext_gc_zonation.input,
+        rules.extended_fig5ext_gc_gallery.input
