@@ -576,7 +576,7 @@ rule fig4ext_de_bins:
 rule fig4ext_cell_type_markers:
     input:
         script   = "04_manuscript/R/extended/fig4ext_cell_type_markers.R",
-        helpers  = "04_manuscript/R/utils/plot_helpers.R",   # theme_plain_strips, save_assembled()
+        helpers  = "04_manuscript/R/utils/plot_helpers.R",   # save_assembled()
         palettes = "04_manuscript/R/utils/palettes.R",       # cell_type_levels, cell_type_display
         markers  = expand("results/03_benchmarking/cell_type_embedding/{platform}/marker_expression.rds",
                           platform = config["cell_type_embedding"]["markers"]["platforms"])

@@ -32,7 +32,8 @@ dir.create(opt$out_dir, recursive = TRUE, showWarnings = FALSE)
 
 markers <- imap_dfr(mk$plot$genes, \(genes, group) tibble(group = group, gene = unlist(genes)))
 if (anyDuplicated(markers$gene)) stop("Genes listed in more than one group")
-group_levels <- unname(cell_type_display[names(mk$plot$genes)])
+group_labels <- replace(cell_type_display, names(mk$plot$group_labels), unlist(mk$plot$group_labels))
+group_levels <- unname(group_labels[names(mk$plot$genes)])
 
 # ---- Summaries: all samples pooled ----
 marker_summary <- function(key) {
@@ -47,7 +48,7 @@ marker_summary <- function(key) {
     mutate(scaled = as.vector(scale(avg)), .by = gene) |>
     left_join(markers, by = "gene") |>
     mutate(cell_type = factor(cell_type_display[cell_type], cell_type_display[cell_types]),
-           group = factor(cell_type_display[group], group_levels),
+           group = factor(group_labels[group], group_levels),
            gene = factor(gene, rev(markers$gene)))
 }
 
@@ -59,7 +60,7 @@ plot_markers <- function(d, label) {
     geom_rect(data = shade, xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf,
               fill = "grey93", inherit.aes = FALSE) +
     geom_point(aes(size = pct, fill = scaled), shape = 21, colour = "black", stroke = 0.2) +
-    facet_grid(group ~ ., scales = "free_y", space = "free_y") +
+    facet_grid(group ~ ., scales = "free_y", space = "free_y", switch = "y") +
     scale_fill_viridis_c(name = "Scaled mean\nexpression", limits = unlist(mk$plot$fill_limits),
                          oob = scales::squish) +
     scale_size_area(name = "% expressing", max_size = 4.8, limits = c(0, 100),
@@ -69,19 +70,20 @@ plot_markers <- function(d, label) {
                                   title.vjust = 1)) +
     labs(title = label, x = "Annotated cell type", y = "Gene") +
     theme_sb() +
-    theme_plain_strips +
     theme(axis.text.x = element_text(angle = 45, hjust = 1),
           axis.text.y = element_text(face = "italic"),
           axis.line = element_line(colour = "black", linewidth = 0.3),
           panel.border = element_blank(),
           panel.spacing = unit(0.6, "mm"),
-          strip.text.y = element_text(angle = 0, hjust = 0, size = 6),
+          strip.placement = "outside",
+          strip.background = element_rect(fill = "grey90", colour = NA),
+          strip.text.y.left = element_text(angle = 90, face = "bold", size = 6),
           plot.title = element_text(size = 7, face = "bold"),
           legend.position = "bottom", legend.box = "vertical",
           legend.margin = margin(0, 4, 0, 4, "mm"))
 }
 
-panel_size <- c(width = 85, height = 195)
+panel_size <- c(width = 85, height = 235)
 plots <- imap(platform_labels, \(label, key) {
   d <- marker_summary(key)
   message(label, ": scaled range ", paste(round(range(d$scaled), 2), collapse = " to "))
@@ -95,4 +97,4 @@ plots <- imap(platform_labels, \(label, key) {
 # ---- Assembled: platforms side by side, one legend ----
 assembled <- wrap_plots(plots, nrow = 1) + plot_layout(guides = "collect") &
   theme(legend.position = "bottom", legend.box = "horizontal")
-save_assembled(assembled, file.path(opt$out_dir, "fig4ext_cell_type_markers.pdf"), 170, 190)
+save_assembled(assembled, file.path(opt$out_dir, "fig4ext_cell_type_markers.pdf"), 170, 230)
