@@ -1,4 +1,4 @@
-# Purpose:  Fig 5 extended: GC segmentation maps (WT709, WT713, KO167, KO168, all platforms); GC density and GC diameter with WT, KO and CTRL on MERSCOPE and Xenium.
+# Purpose:  Fig 5 extended: GC segmentation maps (WT709, WT713, KO167, KO168, all platforms); GC density and GC diameter on all platforms (WT, KO and CTRL; Visium HD WT and KO only).
 # Supports: fig5.R — fig5_gc_density, fig5_gc_diameter.
 # Inputs:   config/config.yaml (gc_quantification, cell_type_embedding), results/03_benchmarking/gc_quantification/{animals,gcs,outlines}.rds
 # Outputs:  extended_figures/fig5ext_gc_quantification/{maps,density,diameter,fig5ext_gc_quantification}.pdf
@@ -44,16 +44,15 @@ animals <- filter(read_gc("animals.rds"), run == "default")
 gcs <- filter(read_gc("gcs.rds"), run == "default")
 outlines <- readRDS(file.path(opt$gc_dir, "outlines.rds"))
 
-# ---- density, diameter: WT, KO, CTRL on platforms with CTRL ----
-with_ctrl <- function(d) {
-  d |> filter(condition %in% names(conditions), platform %in% unique(platform[condition == "ctrl"])) |>
-    mutate(condition = factor(condition, names(conditions)), platform = droplevels(platform))
-}
+# ---- density, diameter: WT, KO, CTRL on all platforms (Visium HD has no CTRL) ----
+by_condition <- function(d) filter(d, condition %in% names(conditions)) |> mutate(condition = factor(condition, names(conditions)))
+# free x: each platform shows only its own conditions
+facet_platform <- facet_grid(~ platform, scales = "free_x", space = "free_x")
 
-p_density <- plot_gc_density(with_ctrl(animals), conditions)
-p_diameter <- plot_gc_diameter(with_ctrl(gcs), conditions)
-save_panel(p_density, "density", 50, 40)
-save_panel(p_diameter, "diameter", 50, 40)
+p_density <- plot_gc_density(by_condition(animals), conditions) + facet_platform
+p_diameter <- plot_gc_diameter(by_condition(gcs), conditions) + facet_platform
+save_panel(p_density, "density", 65, 40)
+save_panel(p_diameter, "diameter", 65, 40)
 
 # ---- maps: GC outlines in display orientation (as fig5.R orient()) ----
 orient <- function(x, y, key, animal, centre) {

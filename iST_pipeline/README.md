@@ -209,7 +209,7 @@ profiles/
       fig4ext_de_roast.R               Fig 4 extended: Tbet signature ROAST tables, MERSCOPE and Xenium
       fig4ext_de_bins.R                Fig 4 extended: cell-segmented vs 8 µm binned GC B proportion, DE and ROAST
       fig4ext_cell_type_maps_all.R     Fig 4 extended: cell type maps of every sample per platform; composition per sample
-      fig5ext_gc_quantification.R      Fig 5 extended: GC segmentation maps; GC density and diameter with CTRL
+      fig5ext_gc_quantification.R      Fig 5 extended: GC segmentation maps; GC density and diameter (all platforms; Visium HD WT and KO only)
       fig5ext_gc_zonation.R            Fig 5 extended: GC B subclustering, zone calls across k, example GCs and zone share
       fig5ext_gc_gallery.R             Fig 5 extended: per-platform GC gallery; full-tissue maps and largest GCs by zone
   rules/
