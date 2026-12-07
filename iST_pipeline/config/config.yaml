@@ -747,6 +747,25 @@ segmentation_comp:
 
 
 # ---------------------------------------------------------------------------
+# 03_benchmarking — segmentation quality under downsampling (fig3ext_segmentation_depth)
+# ---------------------------------------------------------------------------
+# Platforms, methods and objects from segmentation_comp. Counts thinned binomially
+# (each molecule kept with probability p).
+# fractions: depth curves (1 = full depth, checked identical to segmentation_quality);
+#   seeds: thinning repeats per fraction and for matched depth.
+# Matched depth: thinned to the platform's lowest method median (pooled), and per
+#   cell type to the lowest method median for that type (heatmap); p calibrated
+#   until the median is within tolerance transcripts/cell (max_iter rounds).
+segmentation_depth:
+  fractions: [1, 0.75, 0.5, 0.25, 0.1]
+  seeds: [1, 2, 3]
+  calibration: {max_iter: 6, tolerance: 1}
+  resources:
+    curves:  {mem_mb: 48000, runtime: 30}
+    matched: {mem_mb: 48000, runtime: 30}
+
+
+# ---------------------------------------------------------------------------
 # 03_benchmarking — cell type embedding (UMAP coordinates, silhouette width)
 # ---------------------------------------------------------------------------
 # Platforms in plotting order; key matches scale_fill_platform().

@@ -1,5 +1,5 @@
 # Rules:   fig1ext_scrna_correlation, fig2ext_background_persample,
-#          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial,
+#          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial, fig3ext_segmentation_depth,
 #          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts,
 #          fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers,
 #          fig4ext_cell_type_maps_all, fig5ext_gc_quantification, fig5ext_gc_zonation, fig5ext_gc_gallery
@@ -15,6 +15,8 @@
 #            bins_pairs,bins_concordance,bins_composition,bins_de_counts}.rds
 #          results/03_benchmarking/cell_type_embedding/{platform}/marker_expression.rds
 #          results/03_benchmarking/gc_quantification/{animals,gcs,outlines}.rds
+#          results/03_benchmarking/segmentation_depth/{platform}/{method}/{curves,matched,ct_matched}.rds,
+#            results/03_benchmarking/segmentation_depth/{targets,pooled_targets}.csv (fig3ext_segmentation_depth)
 #          results/03_benchmarking/gc_zone_recovery/{platform}/zones.rds,
 #            results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,gc_coords}.rds
 #          results/03_benchmarking/cell_type_embedding/visiumhd/gc_coords.rds (fig5ext_gc_gallery)
@@ -29,12 +31,13 @@
 #   config["de_concordance"]                             — platforms, pairs and plot settings (fig4ext)
 #   config["cell_type_embedding"]["markers"]             — platforms and marker genes (fig4ext_cell_type_markers)
 #   config["cell_type_maps_all"], config["cell_type_embedding"]["spatial"] — platforms, order, sizes, display (fig4ext_cell_type_maps_all)
+#   config["segmentation_comp"]                          — platforms, methods, cell types (fig3ext_segmentation_depth)
 #   config["gc_quantification"], config["cell_type_embedding"]["spatial"] — map animals, scale bar, display (fig5ext_gc_quantification)
 #   config["gc_zonation"]                                — platforms, k, markers, map animals, map window, scale bar (fig5ext_gc_zonation)
 #   config["gc_gallery"]                                 — platforms, animals, zone k, GC selection, dot and page sizes (fig5ext_gc_gallery)
 # Targets (Snakefile): extended_fig1ext_scrna_correlation,
 #   extended_fig2ext_background, extended_fig2ext_probe_rank,
-#   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial,
+#   extended_fig2ext_qc_violins, extended_fig2ext_qc_spatial, extended_fig3ext_segmentation_depth,
 #   extended_fig4ext_de_logfc_concordance, extended_fig4ext_de_volcano,
 #   extended_fig4ext_de_ctrl_contrasts, extended_fig4ext_de_roast,
 #   extended_fig4ext_de_bins, extended_fig4ext_cell_type_markers, extended_fig4ext_cell_type_maps_all,
@@ -254,6 +257,62 @@ rule fig2ext_qc_spatial:
             --config     {input.config}     \
             --qc_spatial {input.qc_spatial} \
             --out_dir    {params.out_dir}   \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: fig3ext_segmentation_depth
+# ---------------------------------------------------------------------------
+# Supports: fig3.R — fig3_mecr, fig3_purity_scatter, fig3_purity_heatmap
+# Panels: MECR and negative-marker purity vs median depth (per-sample mean +- SEM);
+#   MECR and purity at the platform's matched depth (per-sample boxplots); purity per
+#   cell type matched per cell type, with target depths; each as a PDF and assembled
+#   (A-E); target tables copied from segmentation_depth_targets
+# Each job runs its own copy of the script.
+
+rule fig3ext_segmentation_depth:
+    input:
+        script   = "04_manuscript/R/extended/fig3ext_segmentation_depth.R",
+        helpers  = "04_manuscript/R/utils/plot_helpers.R",   # save_assembled()
+        palettes = "04_manuscript/R/utils/palettes.R",       # pal_segmentation, cell_type_display
+        depth    = expand("results/03_benchmarking/segmentation_depth/{platform}/{method}/{file}.rds",
+                          platform = list(config["segmentation_comp"]["platforms"]),
+                          method   = list(config["segmentation_comp"]["methods"]),
+                          file     = ["curves", "matched", "ct_matched"]),
+        targets  = expand("results/03_benchmarking/segmentation_depth/{table}.csv",
+                          table = ["targets", "pooled_targets"])
+    output:
+        expand("extended_figures/fig3ext_segmentation_depth/{panel}.pdf",
+               panel = ["mecr_depth", "purity_depth", "mecr_matched", "purity_matched",
+                        "purity_heatmap_matched", "fig3ext_segmentation_depth"]),
+        expand("extended_figures/fig3ext_segmentation_depth/fig3ext_segmentation_depth_{table}.csv",
+               table = ["targets", "pooled_targets"])
+    log:
+        "logs/04_manuscript/extended/fig3ext_segmentation_depth.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig3ext_segmentation_depth.txt"
+    params:
+        configs    = _config_files(),
+        depth_dir  = "results/03_benchmarking/segmentation_depth",
+        out_dir    = "extended_figures/fig3ext_segmentation_depth",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 8000,
+        cpus_per_task   = 1,
+        runtime         = 15,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig3ext_segmentation_depth_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}   \
+            --depth_dir {params.depth_dir} \
+            --out_dir   {params.out_dir}   \
             > {log} 2>&1
         """
 

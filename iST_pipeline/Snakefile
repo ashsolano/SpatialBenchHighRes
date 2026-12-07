@@ -528,6 +528,15 @@ rule benchmarking_segmentation_quality:
                           "purity", "purity_ct", "purity_sample"])
 
 
+rule benchmarking_segmentation_depth:
+    input:
+        expand("results/03_benchmarking/segmentation_depth/{platform}/{method}/{file}.rds",
+               platform = list(config["segmentation_comp"]["platforms"]),
+               method   = list(config["segmentation_comp"]["methods"]),
+               file     = ["curves", "native_depth", "matched", "ct_matched"]),
+        expand("results/03_benchmarking/segmentation_depth/{table}.csv", table = ["targets", "pooled_targets"])
+
+
 rule benchmarking_cell_type_embedding:
     input:
         expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
@@ -581,6 +590,7 @@ rule benchmarking_all:
                method   = list(config["segmentation_comp"]["methods"]),
                file     = ["metrics", "umap_coords", "composition", "mecr",
                           "purity", "purity_ct", "purity_sample"]),
+        rules.benchmarking_segmentation_depth.input,
         expand("results/03_benchmarking/cell_type_embedding/{platform}/{file}",
                platform = list(config["cell_type_embedding"]["platforms"]),
                file     = ["umap_coords.rds", "asw_repeats.rds", "asw_summary.rds",
@@ -762,6 +772,15 @@ rule extended_fig2ext_qc_spatial:
         "extended_figures/fig2ext_qc_spatial/tiles"
 
 
+rule extended_fig3ext_segmentation_depth:
+    input:
+        expand("extended_figures/fig3ext_segmentation_depth/{panel}.pdf",
+               panel = ["mecr_depth", "purity_depth", "mecr_matched", "purity_matched",
+                        "purity_heatmap_matched", "fig3ext_segmentation_depth"]),
+        expand("extended_figures/fig3ext_segmentation_depth/fig3ext_segmentation_depth_{table}.csv",
+               table = ["targets", "pooled_targets"])
+
+
 rule extended_fig4ext_de_logfc_concordance:
     input:
         "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf"
@@ -836,6 +855,7 @@ rule extended_all:
         "extended_figures/fig2ext_qc_spatial/qc_spatial_merscope_8um.pdf",
         "extended_figures/fig2ext_qc_spatial/qc_spatial_visiumhd_8um.pdf",
         "extended_figures/fig2ext_qc_spatial/tiles",
+        rules.extended_fig3ext_segmentation_depth.input,
         "extended_figures/fig4ext_de_logfc_concordance/de_logfc_concordance.pdf",
         rules.extended_fig4ext_de_volcano.input,
         rules.extended_fig4ext_de_ctrl_contrasts.input,

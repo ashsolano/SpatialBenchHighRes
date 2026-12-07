@@ -1,6 +1,7 @@
 # Purpose: Figure 3 panels: segmentation summary metrics per platform, MECR, negative-marker purity vs transcripts assigned, purity per cell type, cell type UMAPs and cell type proportions across segmentation methods
 # Inputs:  config/config.yaml (segmentation_comp), results/03_benchmarking/segmentation_quality/{platform}/{method}/{metrics,umap_coords,composition,mecr,purity,purity_ct}.rds
 # Outputs: figures/fig3/fig3_{metrics_merscope,metrics_xenium,mecr,purity_scatter,purity_heatmap,umaps,cell_type_proportions}.pdf
+# Extended figures: fig3ext_segmentation_depth
 
 suppressPackageStartupMessages({
   library(optparse)

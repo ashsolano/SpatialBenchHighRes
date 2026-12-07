@@ -1,7 +1,8 @@
 # Purpose: Cross-platform benchmarking metrics and quality checks.
 # Rules:   dataset_summary, scrna_correlation, qc_metrics, qc_metrics_roi, qc_spatial, moransi,
 #          qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#          segmentation_quality, cell_type_embedding, gc_quantification, gc_zone_recovery, de_concordance
+#          segmentation_quality, segmentation_depth_curves, segmentation_depth_matched, segmentation_depth_targets,
+#          cell_type_embedding, gc_quantification, gc_zone_recovery, de_concordance
 #
 # DAG (from 01_preprocessing binned objects; single job unless noted):
 #   dataset_summary      all platforms, all resolutions
@@ -13,6 +14,9 @@
 #   probe_rank           MERSCOPE + Xenium, 8µm
 #   gene_comparison      all platforms, 8µm -> variance_partition
 #   segmentation_quality one job per segmentation_comp platform x method; annotated objects + final metrics tables
+#   segmentation_depth   curves: one job per platform x method; needs segmentation_quality (full-depth check)
+#                        -> matched: one job per platform x method; needs all methods' curves (native depth)
+#                        -> targets: single job; target tables
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
 #   gc_quantification    all spatial platforms; needs cell_type_embedding gc_coords
 #   gc_zone_recovery     one job per gc_zonation platform (MERSCOPE, Xenium); annotated objects
@@ -30,13 +34,15 @@
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
 #   segmentation_comp                            metrics tables, methods, objects, MECR markers, purity settings, scRNA reference
+#   segmentation_depth                           thinning fractions, seeds, calibration, resources
 #   gc_quantification                            segmentation default, sensitivity alternatives, map animals
 #   gc_zonation                                  GC B subclustering, matched k, zone markers and rule
 #   de_concordance                               fits per platform, TREAT thresholds, platform and contrast pairs, Tbet signature, binned methods, ROAST
 #
 # Named sub-targets (Snakefile): benchmarking_{dataset_summary, scrna_correlation,
 #   qc_metrics, qc_backgrounds, probe_rank, gene_comparison, variance_partition,
-#   segmentation_quality, cell_type_embedding, gc_quantification, gc_zone_recovery, de_concordance}, benchmarking_all
+#   segmentation_quality, segmentation_depth, cell_type_embedding, gc_quantification, gc_zone_recovery,
+#   de_concordance}, benchmarking_all
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -611,6 +617,7 @@ rule segmentation_quality:
         method   = "|".join(config["segmentation_comp"]["methods"])
     input:
         script  = "03_benchmarking/R/segmentation_quality.R",
+        utils   = "03_benchmarking/R/utils/segmentation_metrics.R",
         object  = lambda wc: _seg_settings(wc.platform, wc.method)["object"],
         metrics = lambda wc: config["segmentation_comp"]["platforms"][wc.platform]["metrics_csv"],
         scrna   = config["segmentation_comp"]["scrna_path"]
@@ -643,6 +650,148 @@ rule segmentation_quality:
             --platform {wildcards.platform} \
             --method   {wildcards.method}   \
             --out_dir  {params.out_dir}     \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: segmentation_depth_curves, segmentation_depth_matched, segmentation_depth_targets
+# ---------------------------------------------------------------------------
+# Segmentation quality under binomial thinning (config segmentation_depth), for
+# fig3ext_segmentation_depth. curves: MECR and purity per depth fraction x seed;
+# full depth must equal the segmentation_quality outputs; also full-depth median
+# transcripts per cell (pooled, per cell type). matched: thinned to the platform's
+# lowest method median (pooled) and per cell type to the lowest method median for
+# that type; needs all methods' native depth. targets: target tables.
+# Each job runs its own copy of the script.
+
+_depth_res = config["segmentation_depth"]["resources"]
+
+
+rule segmentation_depth_curves:
+    wildcard_constraints:
+        platform = "|".join(config["segmentation_comp"]["platforms"]),
+        method   = "|".join(config["segmentation_comp"]["methods"])
+    input:
+        script  = "03_benchmarking/R/segmentation_depth.R",
+        utils   = "03_benchmarking/R/utils/segmentation_metrics.R",
+        object  = lambda wc: _seg_settings(wc.platform, wc.method)["object"],
+        scrna   = config["segmentation_comp"]["scrna_path"],
+        quality = expand("results/03_benchmarking/segmentation_quality/{{platform}}/{{method}}/{file}.rds",
+                         file = ["mecr", "purity", "purity_ct", "purity_sample"])
+    output:
+        curves = "results/03_benchmarking/segmentation_depth/{platform}/{method}/curves.rds",
+        native = "results/03_benchmarking/segmentation_depth/{platform}/{method}/native_depth.rds"
+    log:
+        "logs/03_benchmarking/segmentation_depth/{platform}_{method}_curves.log"
+    benchmark:
+        "benchmarks/03_benchmarking/segmentation_depth/{platform}_{method}_curves.txt"
+    params:
+        configs    = _config_files(),
+        out_dir    = "results/03_benchmarking/segmentation_depth/{platform}/{method}",
+        script_dir = "logs/03_benchmarking/segmentation_depth/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = _depth_res["curves"]["mem_mb"],
+        cpus_per_task   = 1,
+        runtime         = _depth_res["curves"]["runtime"],
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/{wildcards.platform}_{wildcards.method}_curves_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config   {params.configs}     \
+            --platform {wildcards.platform} \
+            --method   {wildcards.method}   \
+            --mode     curves               \
+            --out_dir  {params.out_dir}     \
+            > {log} 2>&1
+        """
+
+
+rule segmentation_depth_matched:
+    wildcard_constraints:
+        platform = "|".join(config["segmentation_comp"]["platforms"]),
+        method   = "|".join(config["segmentation_comp"]["methods"])
+    input:
+        script = "03_benchmarking/R/segmentation_depth.R",
+        utils  = "03_benchmarking/R/utils/segmentation_metrics.R",
+        object = lambda wc: _seg_settings(wc.platform, wc.method)["object"],
+        scrna  = config["segmentation_comp"]["scrna_path"],
+        native = expand("results/03_benchmarking/segmentation_depth/{{platform}}/{m}/native_depth.rds",
+                        m = list(config["segmentation_comp"]["methods"]))
+    output:
+        matched    = "results/03_benchmarking/segmentation_depth/{platform}/{method}/matched.rds",
+        ct_matched = "results/03_benchmarking/segmentation_depth/{platform}/{method}/ct_matched.rds"
+    log:
+        "logs/03_benchmarking/segmentation_depth/{platform}_{method}_matched.log"
+    benchmark:
+        "benchmarks/03_benchmarking/segmentation_depth/{platform}_{method}_matched.txt"
+    params:
+        configs    = _config_files(),
+        depth_dir  = "results/03_benchmarking/segmentation_depth",
+        out_dir    = "results/03_benchmarking/segmentation_depth/{platform}/{method}",
+        script_dir = "logs/03_benchmarking/segmentation_depth/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = _depth_res["matched"]["mem_mb"],
+        cpus_per_task   = 1,
+        runtime         = _depth_res["matched"]["runtime"],
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/{wildcards.platform}_{wildcards.method}_matched_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}     \
+            --platform  {wildcards.platform} \
+            --method    {wildcards.method}   \
+            --mode      matched              \
+            --depth_dir {params.depth_dir}   \
+            --out_dir   {params.out_dir}     \
+            > {log} 2>&1
+        """
+
+
+rule segmentation_depth_targets:
+    input:
+        script  = "03_benchmarking/R/segmentation_depth_targets.R",
+        matched = expand("results/03_benchmarking/segmentation_depth/{platform}/{method}/{file}.rds",
+                         platform = list(config["segmentation_comp"]["platforms"]),
+                         method   = list(config["segmentation_comp"]["methods"]),
+                         file     = ["matched", "ct_matched"])
+    output:
+        targets = "results/03_benchmarking/segmentation_depth/targets.csv",
+        pooled  = "results/03_benchmarking/segmentation_depth/pooled_targets.csv"
+    log:
+        "logs/03_benchmarking/segmentation_depth/targets.log"
+    benchmark:
+        "benchmarks/03_benchmarking/segmentation_depth/targets.txt"
+    params:
+        configs    = _config_files(),
+        depth_dir  = "results/03_benchmarking/segmentation_depth",
+        script_dir = "logs/03_benchmarking/segmentation_depth/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 4000,
+        cpus_per_task   = 1,
+        runtime         = 10,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/targets_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config    {params.configs}   \
+            --depth_dir {params.depth_dir} \
+            --out_dir   {params.depth_dir} \
             > {log} 2>&1
         """
 
