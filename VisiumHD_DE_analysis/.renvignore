@@ -1,0 +1,8 @@
+# large/irrelevant dirs and off-repo symlinks (speed up scan)
+_targets
+output/
+output_bk/
+cloupes/
+logs/
+.quarto/
+data/SpaceRanger/

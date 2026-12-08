@@ -6,9 +6,8 @@ list(
   # ---------------------------------------------------------------------------
   # Colour palettes
   # ---------------------------------------------------------------------------
-  # color palette from Ash
-  # /vast/projects/SpatialBench/analysis/sub_workflows/spatialbench_manuscript/R_scripts/panels/fig4_umap_clusters.R
-  # converted to rgb instead of previous rgba
+  # cell type colours shared with the cross-platform SpatialBench figures
+  # (Fig 4 UMAP palette), converted from rgba to rgb
   tar_target(
     ash_palette,
     c(
@@ -27,7 +26,7 @@ list(
     )
   ),
 
-  # Rahcel's color palette
+  # Rachel's colour palette
   tar_target(rachel_palette,
     deployment = "main",
     c(
@@ -71,7 +70,7 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
   tar_target(
@@ -92,7 +91,102 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
+    )
+  ),
+  # Debris removal
+  tar_target(
+    spe_hd_ko_wt_debris_8um,
+    format = "file",
+    {
+      p <- plot_spatial_binned(
+        spe = spe_hd_ko_wt_cut_8um,
+        value = as.numeric(!qc_flags_hd_ko_wt_8um$main_tissue)
+      ) +
+        scale_fill_gradient(
+          low = "grey90", high = "#b2182b",
+          limits = c(0, 1), labels = scales::percent
+        ) +
+        guides(fill = guide_colorbar(title = "Bins removed\n(debris fragment)"))
+      file_path <- file.path("output", "spe_hd_ko_wt_debris_8um.pdf")
+      ggsave(file_path, p, width = 20, height = 20, dpi = 300, units = "cm")
+      file_path
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
+    )
+  ),
+  # Bins removed by the combined bin QC (qc_flags_hd_ko_wt_8um: debris
+  # fragments, high mito %, RCTD reject, SpotSweeper local outlier), shown as the fraction of 8 µm bins
+  # removed per display pixel (same approach as the mito-only plot below).
+  tar_target(
+    spe_hd_ko_wt_qc_removed_8um,
+    format = "file",
+    {
+      # unlabelled object, avoids depending on GC sub-clustering)
+      p <- plot_spatial_binned(
+        spe = spe_hd_ko_wt_cut_8um,
+        value = as.numeric(!qc_flags_hd_ko_wt_8um$qc_pass)
+      ) +
+        scale_fill_gradient(
+          low = "grey90", high = "#b2182b",
+          limits = c(0, 1), labels = scales::percent
+        ) +
+        guides(fill = guide_colorbar(title = "Bins removed\n(debris, mito %,\nRCTD reject,\nlocal outlier)"))
+
+      file_path <- file.path("output", "spe_hd_ko_wt_qc_removed_8um.pdf")
+      ggsave(file_path, p, width = 20, height = 20, dpi = 300, units = "cm")
+      file_path
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
+    )
+  ),
+  # SpotSweeper local outliers (any of library size / detected genes / mito %),
+  tar_target(
+    spe_hd_ko_wt_local_outliers_8um,
+    format = "file",
+    {
+      p <- plot_spatial_binned(
+        spe = spe_hd_ko_wt_cut_8um,
+        value = as.numeric(dplyr::coalesce(spotsweeper_hd_ko_wt_8um$local_outlier, FALSE))
+      ) +
+        scale_fill_gradient(
+          low = "grey90", high = "#b2182b",
+          limits = c(0, 1), labels = scales::percent
+        ) +
+        guides(fill = guide_colorbar(title = "Bins flagged\n(SpotSweeper\nlocal outlier)"))
+
+      file_path <- file.path("output", "spe_hd_ko_wt_local_outliers_8um.pdf")
+      ggsave(file_path, p, width = 20, height = 20, dpi = 300, units = "cm")
+      file_path
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
+    )
+  ),
+  # Bins removed by the mitochondrial-% QC filter (spe$filter == FALSE).
+  tar_target(
+    spe_hd_ko_wt_mt_filtered_8um,
+    format = "file",
+    {
+      spe <- spe_hd_ko_wt_cut_8um_labeled
+      p <- plot_spatial_binned(
+        spe = spe,
+        value = as.numeric(!spe$filter)
+      ) +
+        scale_fill_gradient(
+          low = "grey90", high = "#b2182b",
+          limits = c(0, 1), labels = scales::percent
+        ) +
+        guides(fill = guide_colorbar(title = "Bins filtered\n(high mito %)"))
+
+      file_path <- file.path("output", "spe_hd_ko_wt_mt_filtered_8um.pdf")
+      ggsave(file_path, p, width = 20, height = 20, dpi = 300, units = "cm")
+      file_path
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
 
@@ -110,15 +204,26 @@ list(
       spe <- spe[, spe$sample_id == "hd_wt_8um_709"]
       spe <- spe[, spatialCoords(spe)[, 1] > 5500 & spatialCoords(spe)[, 1] < 7500 &
                    spatialCoords(spe)[, 2] > 10900 & spatialCoords(spe)[, 2] < 12900]
-      spe$cluster <- fct_drop(spe$cluster)
+      spe$cluster <- fct_drop(spe$cluster) |>
+        fct_recode("Progenitor-like cells" = "Stem cells")
 
-      lz_sum <- colSums(SingleCellExperiment::counts(spe[dz_lz_signatures$gene[dz_lz_signatures$zone == "LZ"], ]))
-      dz_sum <- colSums(SingleCellExperiment::counts(spe[dz_lz_signatures$gene[dz_lz_signatures$zone == "DZ"], ]))
+      lz_sum <- colSums(SingleCellExperiment::counts(spe[dz_lz_signatures_novic$gene[dz_lz_signatures_novic$zone == "LZ"], ]))
+      dz_sum <- colSums(SingleCellExperiment::counts(spe[dz_lz_signatures_novic$gene[dz_lz_signatures_novic$zone == "DZ"], ]))
+
+      # Colours matched by name
+      cluster_palette <- c(
+        ash_palette,
+        "Progenitor-like cells"        = ash_palette[["Stem cells"]],
+        "Germinal centre (unassigned)" = ash_palette[["GC B Cells"]],
+        "Dark zone"                    = "#FF8C00",
+        "Light zone"                   = "#68228B"
+      )
+      stopifnot(all(levels(spe$cluster) %in% names(cluster_palette)))
 
       p1 <- plot_spatial_tiles(
         spe,
         "cluster",
-        setNames(ash_palette, nm = NULL)
+        cluster_palette[levels(spe$cluster)]
       ) +
         ggtitle("") +
         guides(fill = guide_legend(title = "Cluster"))
@@ -128,7 +233,7 @@ list(
       p3 <- plot_spatial_tiles(spe, dz_sum) +
         ggtitle("Dark zone signature genes expression") +
         guides(fill = guide_colorbar(title = "Sum"))
-      p <- p1 | p2 | p3
+      p <- (p1 | p2 | p3) & theme(panel.grid = element_blank())
 
       file_path <- file.path("output", "zoomed_spatial_plot.pdf")
       ggsave(
@@ -139,7 +244,7 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
 
@@ -221,10 +326,11 @@ list(
             factor(levels = c("T-bet up-regulated", "T-bet down-regulated", "Other"))
           barcodeplot(efit$t[, "KovsWt"],
             index = status == "T-bet up-regulated", index2 = status == "T-bet down-regulated",
-            # main = sprintf("Barcode plot of T-bet signature genes in KO vs. WT %s DE analysis", efit$cluster),
             main = ""
           )
-          mtext(sprintf("%s. %s", LETTERS[i], efit$cluster), side = 3, adj = 0, line = 1, font = 2, cex = 1.2)
+          # "Stem cells" should read "progenitor-like"
+          panel_title <- dplyr::recode(efit$cluster, "Stem cells" = "Progenitor-like cells")
+          mtext(sprintf("%s. %s", LETTERS[i], panel_title), side = 3, adj = 0, line = 1, font = 2, cex = 1.2)
         }
         dev.off()
         return(out_file)
@@ -353,7 +459,7 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
   # in ash's palette, with black background
@@ -398,7 +504,7 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
   # ---------------------------------------------------------------------------
@@ -453,7 +559,7 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
     )
   ),
 
@@ -461,21 +567,23 @@ list(
   tar_target(
     umap_df_hd_ko_wt_8um,
     {
-      spe <- spe_hd_ko_wt_cut_8um_labeled[, spe_hd_ko_wt_cut_8um_labeled$filter]
+      # Embedding of bins passing QC.
+      keep <- which(qc_flags_hd_ko_wt_8um$qc_pass)
+      spe <- spe_hd_ko_wt_cut_8um[, keep]
       spe <- computeLibraryFactors(spe) |>
         logNormCounts()
       spe <- spe |>
         scater::runPCA() |>
         scater::runUMAP()
 
-      # only return the UMAP coordinates and metadata
-      cbind(
-        as.data.frame(reducedDim(spe, "UMAP")),
-        as.data.frame(colData(spe))
+      tibble(
+        bin = keep,
+        UMAP1 = reducedDim(spe, "UMAP")[, 1],
+        UMAP2 = reducedDim(spe, "UMAP")[, 2]
       )
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
     )
   ),
   # UMAP plot
@@ -485,6 +593,7 @@ list(
     {
       p <- umap_df_hd_ko_wt_8um |>
         mutate(
+          cluster = rctd_subclustered_labels_hd_ko_wt_8um[bin],
           cluster = fct_recode(cluster,
             "GC B Cells" = "Light zone",
             "GC B Cells" = "Dark zone",
@@ -507,7 +616,7 @@ list(
       file_path 
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
 
@@ -540,81 +649,9 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
-
-  # Use dot plot instead
-  # zone_hd_ko_wt_cut_8um does not exists anymore
-  # tar_target(
-  #   heatmap_hd_ko_wt_zones_8um,
-  #   format = "file",
-  #   {
-  #     markers_df <- rbind(zone_markers_df, dz_lz_signatures) |>
-  #       as.data.frame() |>
-  #       mutate(
-  #         zone = factor(case_match(zone,
-  #           "LZ" ~ "Light zone",
-  #           "DZ" ~ "Dark zone",
-  #           .default = zone
-  #         ))
-  #       ) |>
-  #       dplyr::filter(
-  #         zone %in% zone_hd_ko_wt_cut_8um
-  #       ) |>
-  #       mutate(zone = forcats::fct_drop(zone))
-  #     tb_wt <- logfc_tb_zone_rowsum(
-  #       spe_hd_ko_wt_cut_8um[, spe_hd_ko_wt_cut_8um$group == "wt"],
-  #       zone_hd_ko_wt_cut_8um[spe_hd_ko_wt_cut_8um$group == "wt"],
-  #       markers_df
-  #     ) |>
-  #       mutate(group = "wt")
-  #     tb_ko <- logfc_tb_zone_rowsum(
-  #       spe_hd_ko_wt_cut_8um[, spe_hd_ko_wt_cut_8um$group == "ko"],
-  #       zone_hd_ko_wt_cut_8um[spe_hd_ko_wt_cut_8um$group == "ko"],
-  #       markers_df
-  #     ) |>
-  #       mutate(group = "ko")
-  #     zones <- tb_wt |>
-  #       dplyr::filter(cluster == zone) |>
-  #       arrange(desc(logfc)) |>
-  #       dplyr::pull(zone)
-  #     tb <- rbind(tb_wt, tb_ko)
-  #     p <- tb |>
-  #       ggplot(aes(
-  #         x = factor(cluster, levels = zones),
-  #         y = factor(zone, levels = rev(zones)), fill = logfc
-  #       )) +
-  #       geom_tile(
-  #         color = "white",
-  #         lwd = 0.5,
-  #         linetype = 1
-  #       ) +
-  #       theme_void() +
-  #       theme(
-  #         axis.title = element_blank(), plot.title = element_text(hjust = 0.5),
-  #         axis.text = element_text(size = 12), legend.title = element_blank(),
-  #         legend.text = element_text(size = 12),
-  #         axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5)
-  #       ) +
-  #       geom_text(aes(label = format(round(logfc, digits = 1), nsmall = 1)), color = "black", size = 4) +
-  #       # scale_fill_distiller(palette = "RdBu") +
-  #       scale_fill_gradient2(low = "#2166AC", mid = "#F7F7F7", high = "#B2182B", midpoint = 0) +
-  #       facet_wrap(~group, ncol = 2) +
-  #       coord_fixed() +
-  #       labs(fill = "logFC") +
-  #       ggtitle("logFC of marker genes in annotated clusters") +
-  #       xlab("Annotated cluster") +
-  #       ylab("Marker genes")
-
-  #     file_path <- file.path("output", "heatmap_hd_ko_wt_zones_8um.pdf")
-  #     ggsave(file_path, p, width = 45, height = 15, dpi = 600, units = "cm")
-  #     file_path
-  #   },
-  #   resources = tar_resources(
-  #     crew = tar_resources_crew(controller = "slurm_1c80g")
-  #   )
-  # ),
 
   # ---------------------------------------------------------------------------
   # Cell type composition bar chart
@@ -639,7 +676,7 @@ list(
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
     )
   ),
 
@@ -682,17 +719,19 @@ list(
         show_row_names = TRUE,
         show_column_names = TRUE,
         row_title = "",
-        column_title = "Cluster"
+        column_title = "Cluster",
+        row_names_gp = grid::gpar(fontsize = 24),
+        column_names_gp = grid::gpar(fontsize = 24)
       )
 
       file_path <- file.path("output", "GC_markers_heatmap_hd_8um_ko.pdf")
-      pdf(file_path, width = 10, height = 7)
+      pdf(file_path, width = 8, height = 10)
       print(p)
       dev.off()
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c80g")
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
     )
   ),
 
@@ -729,80 +768,40 @@ list(
         show_row_names = TRUE,
         show_column_names = TRUE,
         row_title = "",
-        column_title = "Cluster"
+        column_title = "Cluster",
+        row_names_gp = grid::gpar(fontsize = 24),
+        column_names_gp = grid::gpar(fontsize = 24)
       )
 
       file_path <- file.path("output", "GC_markers_heatmap_hd_8um_wt.pdf")
-      pdf(file_path, width = 10, height = 7)
+      pdf(file_path, width = 8, height = 10)
       print(p)
       dev.off()
       file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c80g")
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
     )
   ),
 
-  tar_target(
-    GC_markers_heatmap_hd_ko_wt_ggplot_8um,
-    format = "file",
-    {
-      spe <- spe_hd_ko_wt_cut_8um
-      spe <- spe[dz_lz_signatures$gene, str_detect(spe$cluster, "GC") | spe$cluster %in% c("11", "13", "15")]
-
-      mtx <- SingleCellExperiment::counts(spe) |>
-        as("CsparseMatrix") |>
-        S4Arrays::colsum(group = spe$cluster, reorder = TRUE)
-
-      cell_numbers <- table(spe$cluster) |>
-        as.data.frame() |>
-        (\(x) setNames(x$Freq, x$Var1))()
-      cell_numbers_elsewhere <- sum(cell_numbers) - cell_numbers
-
-      expr <- sweep(mtx, 2, cell_numbers[colnames(mtx)], "/")
-      expr_elsewhere <- rowSums(mtx) - mtx
-      expr_elsewhere <- sweep(expr_elsewhere, 2, cell_numbers_elsewhere[colnames(expr_elsewhere)], "/")
-      logfc <- log2(expr / expr_elsewhere)
-
-      p <- ComplexHeatmap::Heatmap(
-        t(scale(t(expr))),
-        name = "expression",
-        col = circlize::colorRamp2(c(-2, 0, 2), c("blue", "white", "red")),
-        cluster_rows = FALSE,
-        cluster_columns = FALSE,
-        row_split = dz_lz_signatures$zone,
-        show_row_names = TRUE,
-        show_column_names = TRUE,
-        row_title = "",
-        column_title = "Cluster"
-      )
-
-      file_path <- file.path("output", "GC_markers_heatmap_hd_ko_wt_8um.pdf")
-      pdf(file_path, width = 10, height = 7)
-      print(p)
-      dev.off()
-      file_path
-    },
-    resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
-    )
-  ),
-
-  # ---------------------------------------------------------------------------
-  # Volcano plots
-  # Standard −log10(adjusted p-value) vs log2 fold-change plots.
-  # HD_DZ_LZ_volcano_plot_8um   — DZ vs LZ in WT samples.
-  # HD_KO_WT_volcano_plot_B_cell_8um — KO vs WT in naive B cells.
-  # HD_KO_WT_volcano_plot_gc_8um     — KO vs WT in germinal centre B cells
-  #                                    (Tbx21 highlighted in yellow).
-  # ---------------------------------------------------------------------------
   # volcano plots
-  ## DZ vs. LZ
   tar_target(
     HD_DZ_LZ_volcano_plot_8um,
     format = "file",
+    {
+    label_genes <- c(
+      # up in light zone
+      "Sdc4", "S100a10", "Slc17a9", "Cxcl13", "Irf4", "Fcer2a", "Cd5", "Cd83",
+      "Cd40", "Cd38", "Cxcr5",
+      # up in dark zone
+      "Foxm1", "Phf19", "Helq", "Sh2b2", "Cxcr4", "Rgs13", "Ighe", "Msh3",
+      "Cdca8", "Ccna2", "Nek2", "Rassf6", "Bub1b", "Gpsm2", "Msh6", "Cenpa",
+      "Ighg1"
+    )
+    tt <- topTable(efits_dz_lz_cut_8um$wt, coef = "DZvsLZ", n = Inf)
+    label_df <- tt |> filter(symbol %in% label_genes, adj.P.Val < 0.05)
     (
-      topTable(efits_dz_lz_cut_8um$wt, n = Inf) |>
+      tt |>
         ggplot(aes(x = logFC, y = -log10(adj.P.Val))) +
         geom_point(
           aes(
@@ -817,17 +816,22 @@ list(
             )
           ), size = 2, alpha = 0.8
         ) +
-        scale_color_manual(values = c("Significant (Downregulated)" = "#2166ac",
-                                      "Significant (Upregulated)" = "#b2182b",
-                                      "Not Significant" = "grey")) +
+        scale_color_manual(values = c("Significant (Downregulated)" = "#2B6CB0",
+                                      "Significant (Upregulated)" = "#B83227",
+                                      "Not Significant" = "#CFCFCF")) +
         # Add reference lines
         geom_vline(xintercept = 1, linetype = "dashed", color = "black") +
         geom_vline(xintercept = -1, linetype = "dashed", color = "black") +
         geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
-        # Center the x-axis by setting limits from -4 to 4
+        # symmetric x-axis limits
         scale_x_continuous(limits = c(-5.1, 5.1)) +
         # Add plot title and axis labels
-        labs(title = "Dark Zone vs. Light Zone in Wile Type samples",
+        ggrepel::geom_text_repel(
+          data = label_df, aes(label = symbol),
+          fontface = "italic", size = 3.5, max.overlaps = Inf,
+          min.segment.length = 0, segment.size = 0.3, seed = 1
+        ) +
+        labs(title = "Dark Zone vs. Light Zone in Wild Type samples",
              x = "Log2 Fold Change",
              y = "-Log10(Adjusted P-value)",
              color = "DE Status") +
@@ -841,58 +845,7 @@ list(
         plot = _,
         width = 8, height = 6
       )
-  ),
-
-  # GC WT vs. KO volcano plot
-  tar_target(
-    HD_KO_WT_volcano_plot_B_cell_8um,
-    format = "file",
-    (
-      topTable(efits_hd_ko_wt_cut_8um$`Naive B cells`, n = Inf) |>
-        mutate(
-          DE_Status = case_when(
-          adj.P.Val < 0.05 & logFC > 1 ~ "Significant (Upregulated in KO)",
-          adj.P.Val < 0.05 & logFC < -1 ~ "Significant (Downregulated in KO)",
-          TRUE ~ "Not Significant"
-        )
-      ) |>
-        ggplot(aes(x = logFC, y = -log10(adj.P.Val))) +
-        geom_point(aes(color = DE_Status), size = 2, alpha = 0.8) +
-        # highlight Tbx21
-        geom_point(
-          data = filter(topTable(efits_hd_ko_wt_cut_8um$`Germinal centre`, n = Inf), symbol == "Tbx21"),
-          aes(x = logFC, y = -log10(adj.P.Val)),
-          color = "yellow", size = 3
-        ) +
-        ggrepel::geom_text_repel(
-          data = subset(topTable(efits_hd_ko_wt_cut_8um$`Germinal centre`, n = Inf), symbol == "Tbx21"),
-          aes(label = "Tbx21"),
-          box.padding = 0.35, point.padding = 0.5, size = 5, nudge_x = -2, nudge_y = 0.4
-        ) +
-        scale_color_manual(values = c("Significant (Upregulated in KO)" = "#b2182b",
-                                      "Significant (Downregulated in KO)" = "#2166ac",
-                                      "Not Significant" = "grey")) +
-        # Add reference lines
-        geom_vline(xintercept = 1, linetype = "dashed", color = "black") +
-        geom_vline(xintercept = -1, linetype = "dashed", color = "black") +
-        geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
-        # Center the x-axis by setting limits from -4 to 4
-        scale_x_continuous(limits = c(-9, 9)) +
-        # Add plot title and axis labels
-        labs(title = "B Cell KO vs. WT",
-             x = "Log2 Fold Change",
-             y = "-Log10(Adjusted P-value)",
-             color = "DE Status") +
-        # Use a theme with a border
-        theme_classic() +
-        theme(panel.border = element_rect(color = "black", fill = NA, size = 1),
-              plot.title = element_text(hjust = 0.5))
-    ) |>
-      ggsave(
-        filename = file.path("output", "HD_KO_WT_volcano_plot_B_cell_8um.pdf"),
-        plot = _,
-        width = 8, height = 6
-      )
+    }
   ),
 
   # GC WT vs. KO volcano plot
@@ -928,7 +881,7 @@ list(
         geom_vline(xintercept = 1, linetype = "dashed", color = "black") +
         geom_vline(xintercept = -1, linetype = "dashed", color = "black") +
         geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
-        # Center the x-axis by setting limits from -4 to 4
+        # symmetric x-axis limits
         scale_x_continuous(limits = c(-9, 9)) +
         # Add plot title and axis labels
         labs(title = "Germinal Centre KO vs. WT",
@@ -958,6 +911,8 @@ list(
         pull(`cell-type`) |>
         as.character()
       efits <- efits_hd_ko_wt_cut_8um[cell_types]
+      # "Stem cells" should read as progenitor-like
+      names(efits) <- dplyr::recode(names(efits), "Stem cells" = "Progenitor-like cells")
       add_arial()
       p_all <- plot_volcano_facet(efits, hl_gene = "Tbx21", size = 3) +
         theme(
@@ -973,7 +928,7 @@ list(
   tar_target(
     dotplot_tb_rctd_hd_ko_wt_8um,
     {
-      markers_df <- rbind(zone_markers_df, dz_lz_signatures) |>
+      markers_df <- rbind(zone_markers_df, dz_lz_signatures_novic) |>
         as_tibble() |>
         select(-EnsembleID) |>
         mutate(
@@ -989,6 +944,8 @@ list(
         )
 
       spe <- spe_hd_ko_wt_cut_8um_labeled
+      # apply the bin QC (qc_flags_hd_ko_wt_8um) so the bubble plots use the same bins as the DE
+      spe <- spe[, qc_flags_hd_ko_wt_8um$qc_pass]
       gc_spe <- spe[, spe$cluster %in% c("Dark zone", "Light zone", "Germinal centre (unassigned)")]
       gc_spe$cluster <- "Germinal centre"
       spe <- cbind(spe, gc_spe)
@@ -1019,7 +976,7 @@ list(
       tb
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
     )
   ),
 
@@ -1046,11 +1003,14 @@ list(
         ) |>
         # reorder levels in cell_type and zone
         mutate(
-          cell_type = factor(cell_type, levels = c(
-            "Plasma B cells", "Naive B cells", "Germinal centre",
-            "T cells", "Erythrocytes", "Macrophages", "Granulocytes",
-            "Monocytes", "DC", "NK cells", "Stem cells"
-          )),
+          cell_type = fct_recode(
+            factor(cell_type, levels = c(
+              "Plasma B cells", "Naive B cells", "Germinal centre",
+              "T cells", "Erythrocytes", "Macrophages", "Granulocytes",
+              "Monocytes", "DC", "NK cells", "Stem cells"
+            )),
+            "Progenitor-like cells" = "Stem cells"
+          ),
           zone = factor(zone, levels = c(
             "Plasma B cells", "B cell", "Germinal centre",
             "T cells", "Erythrocytes", "Macrophages", "Neutrophil"
@@ -1089,29 +1049,17 @@ list(
           fill = "grey95",
           inherit.aes = FALSE # Prevents it from looking for 'color' or 'size'
         ) +
-        geom_point(data = tb, aes(
-          x = cell_type, y = gene, size = pct_expressing, color = scaled_average_expression
+        geom_point(data = tb, shape = 21, colour = "black", stroke = 0.2, aes(
+          x = cell_type, y = gene, size = pct_expressing, fill = scaled_average_expression
         )) +
         facet_grid(zone ~ ., scales = "free_y", space = "free_y", switch = "y") +
-        scale_color_viridis_c(name = "Scaled Avg Expression") +
-        scale_size_continuous(
-          trans = "sqrt", range = c(0.01, 15),
-          breaks = c(1, 5, 25, 50, 75), name = "% Expressed"
-        ) +
-        theme_classic() +
-        theme(
-          axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, size = 7),
-          strip.text = element_text(size = 9, face = "bold"),
-          strip.background = element_rect(fill = "grey90", color = NA),
-          strip.placement = "outside", # Moves zone label below the gene names
-          panel.spacing = unit(0.1, "lines")
-        ) +
+        dotplot_style() +
         labs(
           x = "Annotated cell type",
           y = "Gene"
         )
       file_path <- file.path("output", "dotplot_rctd_hd_ko_wt_8um.pdf")
-      ggsave(file_path, p, width = 10, height = 16, dpi = 300)
+      ggsave(file_path, p, width = 10, height = 16, dpi = 300, device = cairo_pdf, bg = "white")
       file_path
     }
   ),
@@ -1162,29 +1110,80 @@ list(
           alpha = 0.5,
           inherit.aes = FALSE # Prevents it from looking for 'color' or 'size'
         ) +
-        geom_point(data = tb, aes(
-          x = gene, y = cell_type, size = pct_expressing, color = scaled_average_expression
+        geom_point(data = tb, shape = 21, colour = "black", stroke = 0.2, aes(
+          x = gene, y = cell_type, size = pct_expressing, fill = scaled_average_expression
         )) +
         facet_grid(. ~ zone, scales = "free_x", space = "free_x", switch = "x") +
-        scale_color_viridis_c(name = "Scaled Avg Expression") +
-        scale_size_continuous(
-          # trans = "sqrt", range = c(0.01, 15),
-          breaks = c(1, 5, 25, 50, 75), name = "% Expressed"
-        ) +
-        theme_classic() +
-        theme(
-          axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1, size = 7),
-          strip.text = element_text(size = 9, face = "bold"),
-          strip.background = element_rect(fill = "grey90", color = NA),
-          strip.placement = "outside",
-          panel.spacing = unit(0.1, "lines")
-        ) +
+        dotplot_style(x_angle = 90) +
         labs(
           x = "Gene",
           y = "Annotated cell type"
         )
       file_path <- file.path("output", "dotplot_dzlz_rctd_hd_ko_wt_8um.pdf")
-      ggsave(file_path, p, width = 10, height = 4, dpi = 300)
+      ggsave(file_path, p, width = 10, height = 4, dpi = 300, device = cairo_pdf, bg = "white")
+      file_path
+    }
+  ),
+
+  # Copy of dotplot_dzlz_rctd_hd_ko_wt_8um with dark-zone genes shown before
+  # light-zone genes (zone facet order DZ -> LZ) and the Germinal centre
+  # (unassigned) row dropped
+  tar_target(
+    dotplot_dzlz_rctd_hd_ko_wt_8um_dzfirst,
+    format = "file",
+    {
+      tb_summary <- dotplot_tb_rctd_hd_ko_wt_8um |>
+        filter(
+          cell_type %in% c("Dark zone", "Light zone"),
+          zone %in% c("Dark zone", "Light zone")
+        ) |>
+        group_by(cell_type, gene, zone) |>
+        summarise(
+          average_expression = mean(expression),
+          pct_expressing = sum(expression > 0) / n() * 100,
+          .groups = "drop"
+        )
+
+      tb <- tb_summary |>
+        mutate(
+          cell_type = factor(
+            cell_type,
+            levels = rev(c("Light zone", "Dark zone"))
+          ),
+          zone = factor(zone, levels = c("Dark zone", "Light zone"))
+        ) |>
+        na.fail() |>
+        mutate(
+          scaled_average_expression = as.vector(scale(average_expression)),
+          .by = zone
+        )
+
+      facet_bg <- tibble(zone = factor(levels(tb$zone), levels = levels(tb$zone))) |>
+        mutate(
+          id = row_number(),
+          fill_group = id %% 2 == 0
+        ) |>
+        filter(fill_group) # keep every second zone for background shading
+
+      p <- ggplot() +
+        geom_rect(
+          data = facet_bg,
+          aes(xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf),
+          fill = "grey95",
+          alpha = 0.5,
+          inherit.aes = FALSE
+        ) +
+        geom_point(data = tb, shape = 21, colour = "black", stroke = 0.2, aes(
+          x = gene, y = cell_type, size = pct_expressing, fill = scaled_average_expression
+        )) +
+        facet_grid(. ~ zone, scales = "free_x", space = "free_x", switch = "x") +
+        dotplot_style(x_angle = 90) +
+        labs(
+          x = "Gene",
+          y = "Annotated cell type"
+        )
+      file_path <- file.path("output", "dotplot_dzlz_rctd_hd_ko_wt_8um_dzfirst.pdf")
+      ggsave(file_path, p, width = 10, height = 4, dpi = 300, device = cairo_pdf, bg = "white")
       file_path
     }
   ),
@@ -1195,6 +1194,8 @@ list(
     format = "file",
     {
       spe <- spe_hd_ko_wt_cut_8um_labeled
+      # apply the bin QC (qc_flags_hd_ko_wt_8um) so the plot uses the same bins as the DE
+      spe <- spe[, qc_flags_hd_ko_wt_8um$qc_pass]
 
       tb <- tibble(
         Tbx21 = SingleCellExperiment::counts(spe)["Tbx21", ],
@@ -1210,9 +1211,11 @@ list(
       p <- tb |>
         mutate(
           genotype = fct_recode(genotype, "KO" = "ko", "WT" = "wt"),
-          cell_type = factor(
-              cell_type,
-              levels = arrange(roast_table_tbet_hd_ko_wt_cut_8um, P.Value)$`cell-type`)
+          cell_type = fct_recode(
+              factor(
+                cell_type,
+                levels = arrange(roast_table_tbet_hd_ko_wt_cut_8um, P.Value)$`cell-type`),
+              "Progenitor-like cells" = "Stem cells")
         ) |>
         group_by(genotype, cell_type) |>
         summarise(
@@ -1220,28 +1223,22 @@ list(
           pct_expressing = sum(Tbx21 > 0) / n() * 100,
           .groups = "drop"
         ) |>
-        ggplot(aes(x = cell_type, y = genotype, color = average_expression, size = pct_expressing)) +
-        geom_point() +
-        # Use a perceptually uniform color scale (e.g., Viridis or Magma)
-        scale_color_viridis_c(name = "Avg Expression") +
-        # Control the range of dot sizes
-        scale_size_continuous(range = c(1, 10), name = "% Expressing") +
-        theme_classic() +
+        ggplot(aes(x = cell_type, y = genotype, fill = average_expression, size = pct_expressing)) +
+        geom_point(shape = 21, colour = "black", stroke = 0.2) +
+        dotplot_style(color_name = "Avg Expression") +
         labs(
           title = paste(""),
           x = "Cell Type",
           y = "Genotype"
         ) +
-        theme(axis.text.x = element_text(angle = 30, hjust = 1),
-          legend.position = "right",      # Move to the left side
-          legend.box = "horizontal"      # Place the two legends side-by-side
-        )
+        theme(legend.position = "right", legend.box = "horizontal")
 
       file_path <- file.path("output", "dotplot_Tbx21_hd_ko_wt_8um.pdf")
-      ggsave(p, filename = file_path, width = 8, height = 3)
+      ggsave(p, filename = file_path, width = 9, height = 3, dpi = 300, device = cairo_pdf, bg = "white")
+      file_path
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c80g")
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
     )
   ),
 

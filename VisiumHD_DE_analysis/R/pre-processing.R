@@ -1,253 +1,54 @@
-# Helper functions for sample loading, QC, normalisation, and biomaRt queries.
+# Helper functions for bin-level QC: tissue debris and SpotSweeper local outliers.
 
-# file loading
-# delay_filter() creates a deferred filter function, useful for passing filter
-# criteria to load_samples_tb() without executing them immediately.
-delay_filter <- function(...) {
-  args = rlang::enquos(...)
-  function(.data) rlang::eval_tidy(dplyr::filter(.data, !!!args))
-}
-
-load_samples_tb <- function(sample_ids_file = "data/sample_ids.tsv",
-                            filter_func = function(x) {
-                              x
-                            },
-                            sample_name_func = function(x) {
-                              gsub("^.*_", "", x$folder)
-                            }) {
-  folder <- "data/SpaceRanger"
-  samples_tb <- readr::read_delim(sample_ids_file) |>
-    filter_func()
-
-  samples_tb$raw_spe <-
-    sapply(samples_tb$folder, function(x) {
-      cat("Loading SCE from", x, "...\n")
-      list.files(folder,
-        pattern = paste0(x, "$"),
-        include.dirs = TRUE,
-        recursive = TRUE,
-        full.names = TRUE
-      ) |>
-        SpatialExperiment::read10xVisium(
-          type = "sparse", data = "raw",
-          images = "hires", load = TRUE
-        )
+# flag_main_tissue() — TRUE for bins in the main tissue section, FALSE for bins
+#   in small tissue fragments / debris disconnected from it.
+# SpaceRanger's tissue mask keeps small detached fragments (debris) as "in
+# tissue"; these have very low counts and are not part of the section. Bins are
+# placed on their 8 µm grid (array row/col parsed from the barcode,
+# "s_008um_<row>_<col>-1"), joined to their 8 neighbours, and connected
+# components smaller than `min_bins` (per sample) are flagged.
+flag_main_tissue <- function(barcodes, sample_id, min_bins = 1000) {
+  rc <- stringr::str_match(barcodes, "s_\\d+um_(\\d+)_(\\d+)")
+  stopifnot(!anyNA(rc[, 1]))
+  row <- as.integer(rc[, 2])
+  col <- as.integer(rc[, 3])
+  keep <- logical(length(barcodes))
+  for (idx in split(seq_along(barcodes), sample_id)) {
+    key <- paste(row[idx], col[idx])
+    # half of the 8-neighbourhood is enough for an undirected graph
+    edges <- lapply(list(c(0, 1), c(1, 0), c(1, 1), c(1, -1)), function(o) {
+      j <- match(paste(row[idx] + o[1], col[idx] + o[2]), key)
+      cbind(seq_along(idx)[!is.na(j)], j[!is.na(j)])
     })
-  samples_tb$sample <- sample_name_func(samples_tb)
-  names(samples_tb$raw_spe) <- samples_tb$sample
-  for (sample in names(samples_tb$raw_spe)) {
-    S4Vectors::metadata(samples_tb$raw_spe[[sample]])$sample <- sample
+    g <- igraph::make_undirected_graph(t(do.call(rbind, edges)), n = length(idx))
+    cp <- igraph::components(g)
+    keep[idx] <- cp$csize[cp$membership] >= min_bins
   }
-  return(samples_tb)
+  keep
 }
 
-# QC
-# scuttleFilter() applies per-spot and per-feature QC using scuttle:
-#   - Filters spots not on tissue (in_tissue == FALSE).
-#   - Computes mitochondrial fraction and applies adaptive QC thresholds.
-#   - Removes features not detected in any kept spot.
-# Returns samples_tb with a new $spe column containing filtered objects.
-scuttleFilter <- function(samples_tb,
-                          feature_discard_func = function(spe) {
-                            rowData(spe)$detected == 0
-                          }) {
-  samples_tb$raw_spe <- sapply(samples_tb$raw_spe, function(spe) {
-    SummarizedExperiment::rowData(spe)$EnsembleID <- rownames(spe)
-    # rownames(spe) <- SummarizedExperiment::rowData(spe)$symbol
-
-    # in_tissue
-    spe <- spe[, spe$in_tissue]
-
-    # add per-spot QC
-    is_mito <- grepl("(^MT-)|(^Mt-)|(^mt-)", SummarizedExperiment::rowData(spe)$symbol)
-    spe <- scuttle::addPerCellQC(spe, subsets = list(mito = is_mito))
-    qc <- scuttle::perCellQCFilters(spe, sub.fields = "subsets_mito_percent")
-    SummarizedExperiment::colData(spe)$discard <- qc$discard
-
-    # add per-feature QC based on kept spots
-    spe <- scuttle::addPerFeatureQC(spe[, !colData(spe)$discard])
-    rowData(spe)$discard <- feature_discard_func(spe)
-
-    return(spe)
-  })
-
-  samples_tb$spe <- sapply(samples_tb$raw_spe, function(spe) {
-    spe[!rowData(spe)$discard, !colData(spe)$discard]
-  })
-  return(samples_tb)
-}
-
-runPCA_excludes <- function(spe, exclude_pattern = c(symbol = "^(Ig)|(Gm)"), EnsembleIDs, ...) {
-  subset_row <- rep(TRUE, nrow(spe))
-  if (!missing(EnsembleIDs)) {
-    subset_row <- subset_row & (!rowData(spe)$EnsembleID %in% EnsembleIDs)
-  }
-  if (!missing(exclude_pattern) && all(!is.na(exclude_pattern))) {
-    for (i in names(exclude_pattern)) {
-      subset_row <- subset_row & !grepl(exclude_pattern[i], rowData(spe)[, i])
-    }
-  }
-  return(runPCA(spe, subset_row = subset_row, ...))
-}
-
-load_filter_seu <- function(samples_tb) {
-  stop("WIP")
-  samples_tb$seu <-
-    sapply(samples_tb$folder, function(x) {
-      cat("Loading SEU from", x, "...\n")
-      list.files(folder,
-        pattern = paste0(x, "$"),
-        include.dirs = TRUE,
-        recursive = TRUE,
-        full.names = TRUE
-      ) |>
-        SpatialExperiment::read10xVisium(
-          type = "sparse", data = "raw",
-          images = "lowres", load = TRUE
-        )
-    })
-}
-
-# use_mart_sleep() — retries up to max_retry times with exponential back-off.
-#   Use for non-critical queries where a single transient failure is acceptable.
-# use_mart()       — retries indefinitely (max_retry = -1) with a short pause.
-#   Use in pipeline targets where the query must succeed to proceed.
-use_mart_sleep <- function(biomart = "ensembl", dataset = "mmusculus_gene_ensembl", max_retry = 5) {
-  mart <- NULL
-  pause <- 3
-  while (is.null(mart) & max_retry > 0) {
-    tryCatch(
-      expr = {
-        mart <- biomaRt::useMart(biomart, dataset = dataset)
-      },
-      error = function(e) {
-        cat(str(e))
-        cat("Retry in", pause, "seconds...\n")
-        Sys.sleep(pause)
-      }
-    )
-    pause <- pause * 2
-    max_retry <- max_retry - 1
-  }
-  return(mart)
-}
-
-add_mart_columns <- function(spe, mart_columns = "entrezgene_id") {
-  mart_table <-
-    use_mart_sleep() |>
-    biomaRt::select(
-      keys = rowData(spe)$EnsembleID,
-      keytype = "ensembl_gene_id",
-      columns = c("ensembl_gene_id", mart_columns)
-    )
-
-  rowData(spe) <- rowData(spe) |>
-    cbind(mart_table[match(rowData(spe)$EnsembleID, mart_table$ensembl_gene_id), mart_columns, drop = FALSE])
-  return(spe)
-}
-
-use_mart <- function(biomart = "ensembl", dataset = "mmusculus_gene_ensembl", max_retry = -1, pause = 1) {
-  mart <- NULL
-  while (is.null(mart) & max_retry != 0) {
-    tryCatch(
-      expr = {
-        mart <- biomaRt::useMart(biomart, dataset = dataset)
-      },
-      error = function(e) {
-        cat(str(e))
-        cat("Retry in", pause, "seconds...\n")
-        Sys.sleep(pause)
-      }
-    )
-    max_retry <- max_retry - 1
-  }
-  return(mart)
-}
-add_mart_columns_brute <- function(spe, mart_columns = "entrezgene_id") {
-  mart_table <-
-    use_mart() |>
-    biomaRt::select(
-      keys = rowData(spe)$EnsembleID,
-      keytype = "ensembl_gene_id",
-      columns = c("ensembl_gene_id", mart_columns)
-    )
-
-  rowData(spe) <- rowData(spe) |>
-    cbind(mart_table[match(rowData(spe)$EnsembleID, mart_table$ensembl_gene_id), mart_columns, drop = FALSE])
-  return(spe)
-}
-
-human_to_mouse_genes <- function(df) {
-  human <- use_mart_sleep(dataset = "hsapiens_gene_ensembl")
-  mouse <- use_mart_sleep(dataset = "mmusculus_gene_ensembl")
-
-  hgnc_symbol <- biomaRt::select(
-    human,
-    keys = df$human_ensembl_gene_id,
-    keytype = "ensembl_gene_id",
-    columns = c("ensembl_gene_id", "hgnc_symbol")
-  ) |>
-    setNames(c("human_ensembl_gene_id", "hgnc_symbol"))
-
-  if (!"ENSG00000073009" %in% hgnc_symbol$human_ensembl_gene_id) {
-    hgnc_symbol[nrow(hgnc_symbol) + 1, ] <- c("ENSG00000073009", "IKBKG")
-  }
-
-  mgi_symbol <- biomaRt::select(
-    mouse,
-    keys = hgnc_symbol$hgnc_symbol,
-    keytype = "mgi_symbol",
-    columns = c("ensembl_gene_id", "mgi_symbol")
-  ) |>
-    setNames(c("mouse_ensembl_gene_id", "mgi_symbol")) |>
-    dplyr::mutate(hgnc_symbol = toupper(mgi_symbol))
-
-  df <- df |>
-    merge(hgnc_symbol, all.x = T) |>
-    merge(mgi_symbol, all.x = T)
-  return(df)
-}
-
-to_seu <- function(spe) {
-  stopifnot(!anyDuplicated(rownames(spe)))
-
-  s <- SeuratObject::CreateSeuratObject(
-    counts = SingleCellExperiment::counts(spe),
-    assay = "RNA",
-    meta.data = as.data.frame(SingleCellExperiment::colData(spe))
+# run_local_outliers() — SpotSweeper local (spatially-aware) outlier detection
+#   for one sample and one QC metric, on bins of the main tissue section with
+#   non-zero counts. Neighbours are found on the 8 µm bin grid (array row/col);
+#   k = 48 is third-order neighbours on a square grid (OSTA recommendation).
+#   Library size / detected genes: low outliers on log scale; mito %: high
+#   outliers on linear scale (as in OSTA). Returns one row per tested bin, with
+#   `bin` = row index in `metrics` (i.e. column index in spe_hd_ko_wt_cut_8um).
+run_local_outliers <- function(metrics, sample, metric, n_neighbors = 48, cutoff = 3) {
+  idx <- which(metrics$sample_id == sample & metrics$main_tissue & metrics$sum > 0)
+  m <- metrics[idx, ]
+  spe <- SpatialExperiment::SpatialExperiment(
+    assays = list(counts = matrix(0, 0, length(idx))),
+    colData = S4Vectors::DataFrame(sample_id = m$sample_id, value = m[[metric]]),
+    spatialCoords = cbind(x = as.numeric(m$array_col), y = as.numeric(m$array_row))
   )
-  s@meta.data <- s@meta.data[, c("nCount_RNA", "nFeature_RNA", "in_tissue", "array_row", "array_col")]
-  colnames(s@meta.data)[4:5] <- c("row", "col")
-
-  return(s)
-}
-
-run_nnSVG <- function(spe_list, filter_genes_ncounts = 3, filter_genes_pcspots = 0.5) {
-  sample_ids <- names(spe_list)
-  stopifnot(all(sapply(spe_list, \(x) "symbol" %in% colnames(SummarizedExperiment::rowData(x)))))
-
-  res_list <- parallel::mclapply(spe_list, function(spe) {
-    SummarizedExperiment::rowData(spe)$gene_name <- SummarizedExperiment::rowData(spe)$symbol
-    spe <- nnSVG::filter_genes(
-      spe,
-      filter_genes_ncounts = filter_genes_ncounts,
-      filter_genes_pcspots = filter_genes_pcspots,
-      filter_mito = TRUE
-    )
-    spe <- spe[, colSums(SingleCellExperiment::counts(spe)) > 0] |>
-      scuttle::computeLibraryFactors() |>
-      scuttle::logNormCounts() |>
-      nnSVG::nnSVG()
-
-    return(rowData(spe))
-  }, mc.cores = length(spe_list))
-
-  res_list
-}
-
-filter_nnSVG <- function(nnSVG_res_list, padj = 0.05) {
-  nnSVG_res_list |>
-    lapply(\(x) rownames(x)[x$padj < padj]) |>
-    unlist() |>
-    unique()
+  is_mito <- metric == "mt_percent"
+  spe <- SpotSweeper::localOutliers(spe,
+    metric = "value", direction = if (is_mito) "higher" else "lower",
+    log = !is_mito, n_neighbors = n_neighbors, cutoff = cutoff
+  )
+  tibble::tibble(
+    bin = idx, sample_id = sample, metric = metric,
+    z = spe$value_z, outlier = spe$value_outliers
+  )
 }

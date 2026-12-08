@@ -7,299 +7,6 @@
 #   plot_spatial_tiles() — renders every 8 µm bin as an individual tile
 #     (hardcoded 29.3 px bin size).  Slower but preserves full resolution;
 
-plot_samples <- function(spes, spot_metric, labs, title,
-                         discrete = FALSE, size = 0.25) {
-  if (is.list(spes)) {
-    p <- sapply(spes,
-      function(spe) {
-        tibble::tibble(
-          counts = spot_metric(spe),
-          "x_coor" = spatialCoords(spe)[, 1],
-          "y_coor" = spatialCoords(spe)[, 2],
-          sample = metadata(spe)$sample
-        )
-      },
-      simplify = FALSE
-    ) %>%
-      do.call(rbind, .) |>
-      ggplot(aes(x = x_coor, y = y_coor, col = counts)) +
-      facet_wrap(~sample, ncol = 2)
-  } else {
-    p <- spatialCoords(spes) |>
-      data.frame() |>
-      ggplot(aes(
-        x = pxl_col_in_fullres, y = pxl_row_in_fullres,
-        col = spot_metric(spes)
-      )) +
-      facet_wrap(~ spes$sample_id, ncol = 2)
-  }
-  p <- p +
-    geom_point(size = size) + coord_fixed() +
-    xlab("") + ylab("") + theme_minimal() +
-    labs + title +
-    if (discrete) {
-      scale_colour_discrete()
-    } else {
-      scale_colour_gradientn(
-        colours = colorRampPalette(rev(brewer.pal(11, "Spectral")))(100)
-      )
-    }
-  return(p)
-}
-
-plot_pca_density <- function(spe, dimname = "PCA", dims = c(1, 2), col,
-                             density_alpha = 0.3, points_alpha = 0.7) {
-  data <- data.frame(
-    x = reducedDim(spe, dimname)[, dims[1]],
-    y = reducedDim(spe, dimname)[, dims[2]],
-    col = if (missing(col)) {
-      spe$sample_id
-    } else {
-      col
-    }
-  )
-  p <- ggplot(data, aes(x = x, y = y, col = col)) +
-    geom_point(alpha = points_alpha)
-  xdens <- axis_canvas(p, axis = "x") +
-    geom_density(data = data, aes(x = x, fill = col, col = col), alpha = density_alpha)
-  ydens <- axis_canvas(p, axis = "y", coord_flip = TRUE) +
-    geom_density(data = data, aes(x = y, fill = col, col = col), alpha = density_alpha) +
-    coord_flip()
-
-  return(
-    p |>
-      cowplot::insert_xaxis_grob(xdens, grid::unit(1, "in"), position = "top") |>
-      cowplot::insert_yaxis_grob(ydens, grid::unit(1, "in"), position = "right") |>
-      ggdraw()
-  )
-}
-
-plot_complexheatmap <- function(spe, cluster_label, marker_genes_df,
-                                counts_fn = SingleCellExperiment::logcounts) {
-  m <- spe[marker_genes_df$EnsembleID, order(cluster_label)] |>
-    counts_fn() |>
-    as.matrix() |>
-    scale()
-
-  col_fun <- circlize::colorRamp2(
-    seq(min(m, na.rm = TRUE), mean(m, na.rm = TRUE) + 2 * sd(m, na.rm = TRUE), length.out = 100),
-    grDevices::colorRampPalette(rev(RColorBrewer::brewer.pal(11, "Spectral")))(100)
-  )
-
-  return(ComplexHeatmap::Heatmap(
-    m,
-    col = col_fun,
-    column_split = sort(cluster_label),
-    row_split = marker_genes_df$zone,
-    cluster_rows = F, cluster_columns = F,
-    show_column_names = F,
-    use_raster = T, raster_quality = 5,
-    raster_resize_mat = mean,
-    row_labels = rowData(spe[marker_genes_df$EnsembleID, ])$symbol,
-    heatmap_legend_param = list(
-      title = "relative expression\n",
-      title_gp = grid::gpar(fontsize = 16, fontface = "plain")
-    ),
-    row_title_rot = 0, column_title_rot = 45
-  ))
-}
-
-logfc_mtx <- function(spe, cluster_label, marker_genes_df) {
-  args.grid <- expand.grid(
-    zone = as.character(unique(marker_genes_df$zone)),
-    cluster = as.character(unique(cluster_label))
-  ) |>
-    tibble::as_tibble()
-
-  parallel::mcmapply(function(zone, cluster) {
-    rows <- marker_genes_df[marker_genes_df$zone == zone, "EnsembleID"]
-    cols <- cluster_label == cluster
-    cluster_score <- sum(SingleCellExperiment::counts(spe[rows, cols])) / sum(cols)
-    other_score <- sum(SingleCellExperiment::counts(spe[rows, !cols])) / sum(!cols)
-    tibble::tibble_row(
-      zone = zone,
-      cluster = cluster,
-      logfc = log2(cluster_score / other_score)
-    )
-  }, args.grid$zone, args.grid$cluster, mc.cores = 4, SIMPLIFY = F) |>
-    dplyr::bind_rows()
-}
-
-# deprecated
-# too slow
-logfc_mtx_gene <- function(spe, cluster_label, marker_genes_df) {
-  args.grid <- expand.grid(
-    zone = as.character(unique(marker_genes_df$zone)),
-    cluster = as.character(unique(cluster_label))
-  ) |>
-    tibble::as_tibble()
-
-  parallel::mcmapply(function(zone, cluster) {
-    rows <- marker_genes_df[marker_genes_df$zone == zone, "gene"]
-    cols <- cluster_label == cluster
-    cluster_score <- sum(SingleCellExperiment::counts(spe[rows, cols])) / sum(cols)
-    other_score <- sum(SingleCellExperiment::counts(spe[rows, !cols])) / sum(!cols)
-    tibble::tibble_row(
-      zone = zone,
-      cluster = cluster,
-      logfc = log2(cluster_score / other_score)
-    )
-  }, args.grid$zone, args.grid$cluster, mc.cores = 4, SIMPLIFY = F) |>
-    dplyr::bind_rows()
-}
-
-
-# faster implementation of logfc_mtx_gene with S4Arrays::rowsum / colsum
-logfc_tb_zone_rowsum <- function(spe, cluster_label, marker_genes_df) {
-  marker_genes_df <- marker_genes_df |>
-    as.data.frame() |>
-    dplyr::arrange(zone)
-  if (!all(marker_genes_df$gene %in% rownames(spe))) {
-    warning(
-      sprintf(
-        "%s not in rownames(spe)",
-        paste0(marker_genes_df$gene[!marker_genes_df$gene %in% rownames(spe)], collapse = ", ")
-      )
-    )
-    marker_genes_df <- marker_genes_df[marker_genes_df$gene %in% rownames(spe), ]
-  }
-  spe <- spe[marker_genes_df$gene, ]
-  mtx <- SingleCellExperiment::counts(spe) |>
-    as("CsparseMatrix") |>
-    SparseArray::rowsum(group = marker_genes_df$zone, reorder = TRUE) |>
-    S4Arrays::colsum(group = cluster_label, reorder = TRUE)
-
-  cell_numbers <- table(cluster_label) |>
-    as.data.frame() |>
-    (\(x) setNames(x$Freq, x$cluster_label))()
-
-  args.grid <- tidyr::expand_grid(
-    zone = unique(marker_genes_df$zone),
-    cluster = unique(cluster_label),
-  ) |>
-    tibble::as_tibble()
-
-  mapply(function(zone, cluster) {
-    score <- mtx[zone, cluster] / sum(cluster_label == cluster)
-    other_score <- sum(mtx[zone, colnames(mtx) != cluster]) / sum(cluster_label != cluster)
-    tibble::tibble_row(
-      zone = zone,
-      cluster = cluster,
-      logfc = log2(score / other_score),
-      expr = score
-    )
-  }, args.grid$zone, args.grid$cluster, SIMPLIFY = FALSE) |>
-    dplyr::bind_rows() |>
-    dplyr::mutate(zone = factor(zone, levels = levels(marker_genes_df$zone)))
-}
-
-cowplot_plotVisium <- function(spe, col) {
-  spe$col <- col
-  cowplot::plot_grid(
-    plotlist = unique(spe$sample_id) |>
-      lapply(function(i) {
-        spe[, spe$sample_id == i] |>
-          ggspavis::plotVisium(annotate = "col")
-      })
-  )
-}
-
-# https://github.com/XiaoZhangryy/iSC.MEB/blob/233471ca6a96e2b5ada79f150d3574c1cd906e15/R/Visualization.r
-iSC.MEB_palette <- function(n) {
-  hues <- seq(15, 375, length = n + 1)
-  hcl(h = hues, l = 65, c = 100)[1:n]
-}
-
-plot_spe_raster <- function(
-    spe,
-    feature,
-    feature_name = "Feature",
-    continuous_palette = rev(RColorBrewer::brewer.pal(11, "Spectral")),
-    discrete_palette = NULL) {
-  stopifnot(length(feature) == ncol(spe))
-
-  # Build tibble with spatial coords + feature
-  tb <- spatialCoords(spe) |>
-    data.frame() |>
-    as_tibble() |>
-    mutate(
-      sample_id = colData(spe)$sample_id,
-      feature = feature
-    )
-
-  # Compute bin sizes (fixed 300 bins per axis per sample)
-  bin_sizes <- tb |>
-    group_by(sample_id) |>
-    summarise(
-      bin_size_x = (max(x) - min(x)) / 300,
-      bin_size_y = (max(y) - min(y)) / 300,
-      .groups = "drop"
-    )
-
-  # Snap coords to grid & aggregate
-  tb_grid <- tb |>
-    left_join(bin_sizes, by = "sample_id") |>
-    mutate(
-      x = round(x / bin_size_x) * bin_size_x,
-      y = round(y / bin_size_y) * bin_size_y
-    ) |>
-    group_by(sample_id, x, y) |>
-    summarise(
-      feature = if (is.numeric(feature)) {
-        mean(feature, na.rm = TRUE)
-      } else {
-        f <- na.omit(feature)
-        if (length(f) == 0) {
-          NA
-        } else {
-          names(sort(table(f), decreasing = TRUE))[1]
-        }
-      },
-      .groups = "drop"
-    )
-
-  # Shared theme
-  base_theme <- theme_minimal() +
-    theme(
-      plot.margin = unit(c(1, 0, 0, 0), "cm"),
-      axis.text.x = element_blank(),
-      axis.text.y = element_blank(),
-      plot.title = element_text(hjust = 0.5, size = 14),
-      strip.text = element_text(size = 14),
-      legend.text = element_text(size = 14),
-      legend.title = element_text(size = 14)
-    )
-
-  # Choose fill scale depending on continuous vs discrete
-  if (is.numeric(feature)) {
-    fill_scale <- scale_fill_gradientn(
-      colours = colorRampPalette(continuous_palette)(100)
-    )
-    guide <- guides(fill = guide_colorbar(title = feature_name))
-  } else {
-    if (is.null(discrete_palette)) {
-      # default discrete palette: hue
-      n_levels <- length(unique(na.omit(tb_grid$feature)))
-      discrete_palette <- scales::hue_pal()(n_levels)
-    }
-    fill_scale <- scale_fill_manual(values = discrete_palette)
-    guide <- guides(fill = guide_legend(title = feature_name))
-  }
-
-  # Plot
-  ggplot(tb_grid, aes(x = x, y = y, fill = feature)) +
-    geom_raster() +
-    coord_fixed() +
-    facet_wrap(~sample_id, ncol = 2) +
-    base_theme +
-    fill_scale +
-    guide +
-    xlab("") +
-    ylab("") +
-    ggtitle(feature_name)
-}
-
-
 plot_spatial_binned <- function(
     spe, value, # column in colData(spe) to plot
     n_bins = 300, # resolution in x and y
@@ -455,27 +162,6 @@ plot_spatial_tiles <- function(
 }
 
 
-# simple Venn diagram using eulerr (two sets only)
-simple_2sets_eulerr <- function(x, y) {
-  # Find the intersection and unique elements
-  intersection <- length(intersect(x, y))
-  x_only <- length(setdiff(x, y))
-  y_only <- length(setdiff(y, x))
-
-  # Create the named vector for the Venn diagram
-  venn_data <- c(
-    "x only" = x_only,
-    "y only" = y_only,
-    "Intersection" = intersection
-  )
-
-  # Fit the Venn diagram using euler
-  fit <- eulerr::euler(venn_data)
-
-  # Plot the Venn diagram
-  return(plot(fit))
-}
-
 # Wrapper function that takes multiple vectors and returns a logical matrix
 strings_to_matrix <- function(...) {
   # Capture all the input vectors
@@ -522,87 +208,6 @@ add_arial <- function() {
   showtext::showtext_auto()
 }
 
-
-plot_volcano <- function(
-    efit, p.val.cutoff = 0.05, logFC.cutoff = 1, first = "KO",
-    hl_gene, box.padding = 0.35, point.padding = 0.5, size = 5, nudge_x = -2, nudge_y = 0.4) {
-  tb <- limma::topTable(efit, n = Inf) |>
-    mutate(
-      DE_Status = case_when(
-        adj.P.Val < p.val.cutoff & logFC > logFC.cutoff ~
-          sprintf("Significant (Upregulated in %s)", first),
-        adj.P.Val < p.val.cutoff & logFC < -logFC.cutoff ~
-          sprintf("Significant (Downregulated in %s)", first),
-        TRUE ~ "Not Significant"
-      )
-    )
-
-  p <- tb |>
-    ggplot(aes(x = logFC, y = -log10(adj.P.Val))) +
-    ggrastr::geom_point_rast(
-      data = filter(tb, DE_Status == "Not Significant"),
-      aes(color = DE_Status), size = 0.5, alpha = 0.5
-    ) +
-    geom_point(
-      data = filter(tb, DE_Status != "Not Significant"),
-      aes(color = DE_Status), size = 2, alpha = 0.8
-    )
-
-  if (!missing(hl_gene)) {
-    # highlight the specified gene in yellow and add a label
-    p <- p +
-      geom_point(
-        data = filter(tb, symbol == hl_gene),
-        aes(x = logFC, y = -log10(adj.P.Val)),
-        color = "yellow", size = 3
-      ) +
-      ggrepel::geom_text_repel(
-        data = subset(tb, symbol == hl_gene),
-        aes(label = symbol),
-        # box.padding = 0.35, point.padding = 0.5,
-        # size = 5, nudge_x = -2, nudge_y = 0.4
-        box.padding = box.padding, point.padding = point.padding,
-        size = size, nudge_x = nudge_x, nudge_y = nudge_y
-      )
-  }
-  p +
-    scale_color_manual(
-      values =
-        setNames(
-          c("#b2182b", "#2166ac", "grey"),
-          c(
-            sprintf("Significant (Upregulated in %s)", first),
-            sprintf("Significant (Downregulated in %s)", first),
-            "Not Significant"
-          )
-        ),
-      drop = FALSE
-    ) +
-    # Add reference lines
-    geom_vline(xintercept = 1, linetype = "dashed", color = "black") +
-    geom_vline(xintercept = -1, linetype = "dashed", color = "black") +
-    geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
-    # Center the x-axis
-    scale_x_continuous(
-      limits = c(
-        -max(abs(topTable(efit, n = Inf)$logFC)),
-        max(abs(topTable(efit, n = Inf)$logFC))
-      )
-    ) +
-    # Add plot title and axis labels
-    labs(
-      # title = "Germinal Centre KO vs. WT",
-      x = "Log2 Fold Change",
-      y = "-Log10(Adjusted P-value)",
-      color = "DE Status"
-    ) +
-    # Use a theme with a border
-    theme_classic() +
-    theme(
-      panel.border = element_rect(color = "black", fill = NA, size = 1),
-      plot.title = element_text(hjust = 0.5)
-    )
-}
 
 plot_volcano_facet <- function(
     efits, id = "Cell-type", p.val.cutoff = 0.05, logFC.cutoff = 1, first = "KO",
@@ -683,4 +288,76 @@ plot_volcano_facet <- function(
     ) +
     labs(x = "Log2 Fold Change", y = "-Log10(Adjusted P-value)", color = "DE Status")
   p
+}
+
+# Shared styling for marker-gene bubble/dot plots. Matches the iST dotplots
+# (marker_dotplot_iST.R)
+# NB: the colour is mapped to the point *fill* (scale_fill_*), so the geom_point
+# must use shape = 21 and map fill = <value> to get the black outline round each
+# bubble (e.g. geom_point(shape = 21, colour = "black", stroke = 0.2, aes(fill = ...))).
+dotplot_style <- function(color_name = "Scaled Avg Expression",
+                          size_name  = "% Expressed",
+                          x_angle    = 45) {
+  x_text <- if (x_angle == 90) {
+    element_text(angle = 90, vjust = 0.5, hjust = 1, size = 8)
+  } else {
+    element_text(angle = x_angle, vjust = 1, hjust = 1, size = 8)
+  }
+  list(
+    scale_fill_viridis_c(name = color_name),
+    scale_size_continuous(
+      trans = "sqrt", range = c(0.2, 12),
+      breaks = c(1, 5, 25, 50, 75), name = size_name
+    ),
+    # the size-legend keys inherit shape 21 but have no mapped fill, so give
+    # them a solid grey fill instead of rendering as hollow white circles
+    guides(size = guide_legend(override.aes = list(fill = "black"))),
+    theme_classic(),
+    theme(
+      axis.text.x      = x_text,
+      axis.text.y      = element_text(size = 8),
+      strip.text       = element_text(size = 10, face = "bold"),
+      strip.background = element_rect(fill = "grey90", color = NA),
+      strip.placement  = "outside",
+      panel.spacing    = unit(0.15, "lines")
+    )
+  )
+}
+
+# go_barplot(): horizontal bar plot of GO terms (bar length = -log10 P.DE) with
+# italic representative-gene labels, used for the DZ/LZ GO enrichment panels
+# (Fig 5H). `df` needs columns Term, Log10P and Genes. Gene labels with more
+# than `wrap_at` genes are wrapped onto two lines
+go_barplot <- function(df, title, fill, y_expand = 0.65, label_size = 3.2, wrap_at = 4) {
+  wrap_genes <- function(s) {
+    g <- trimws(strsplit(s, ",")[[1]])
+    g <- g[g != ""]
+    if (length(g) > wrap_at) {
+      half <- ceiling(length(g) / 2)
+      paste0(
+        paste(g[seq_len(half)], collapse = ", "), ",\n",
+        paste(g[-seq_len(half)], collapse = ", ")
+      )
+    } else {
+      paste(g, collapse = ", ")
+    }
+  }
+  df$Genes <- vapply(df$Genes, wrap_genes, character(1))
+  ggplot(df, aes(x = reorder(Term, Log10P), y = Log10P)) +
+    geom_col(fill = fill) +
+    geom_text(aes(label = Genes),
+      hjust = -0.05, size = label_size, fontface = "italic", lineheight = 0.9
+    ) +
+    coord_flip(clip = "off") +
+    scale_y_continuous(expand = expansion(mult = c(0, y_expand))) +
+    labs(title = title, x = NULL, y = expression(-log[10] ~ P)) +
+    theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text.y = element_text(color = "black", size = 12),
+      panel.grid = element_blank(),
+      axis.line.x = element_line(color = "black"),
+      axis.ticks.x = element_line(color = "black"),
+      plot.margin = margin(5.5, 40, 5.5, 5.5)
+    )
 }

@@ -1,78 +1,4 @@
-# Helper functions for clustering and cell type deconvolution.
-
-print_error <- function(expr) {
-  tryCatch(
-    expr,
-    error = function(e) {
-      message("Error: ", conditionMessage(e))
-      message("Traceback:")
-      traceback()   # prints last error’s stack
-      stop(e)       # rethrow the original error
-    }
-  )
-}
-
-intersect_spe_rows <- function(samples_tb) {
-  rows <- Reduce(intersect, lapply(samples_tb$spe, rownames))
-  samples_tb$spe <- sapply(samples_tb$spe, function(x) {
-    x[rows, ]
-  })
-  return(samples_tb)
-}
-
-combine_spe <- function(samples_tb) {
-  mapply(function(spe, sample_id) {
-    spe$sample_id <- sample_id
-    rowData(spe) <- rowData(spe)[, c("symbol", "EnsembleID")]
-    colnames(spe) <- paste0(gsub("-1$", "-", colnames(spe)), sample_id)
-    return(spe)
-  }, samples_tb$spe, samples_tb$sample) %>%
-    do.call(cbind, .)
-}
-
-get_cluster_label <- function(
-    combined_spe, k = 10, resolution_parameter = 0.06,
-    use.dimred = "PCA", n_iterations = 100) {
-  combined_spe |>
-    buildSNNGraph(k = k, use.dimred = use.dimred) |>
-    igraph::cluster_leiden(resolution_parameter = resolution_parameter, n_iterations = n_iterations) |>
-    igraph::membership() |>
-    factor()
-}
-
-# iSC.MEB requires Seurat 4.4.0 / SeuratObject 4.1.4 (not the latest Seurat).
-# use_seurat_4_4() temporarily prepends a library path containing those exact
-# versions so they take precedence over the default library.
-# See https://github.com/XiaoZhangryy/iSC.MEB/issues/2
-# requires Seurat 4.4.0 and SeuratObject 4.1.4
-run_iSC_MEB <- function(
-    seu_list, customGenelist, k, n_pca = 10, maxIter = 20) {
-  iSC.MEB::CreateiSCMEBObject(seu_list, customGenelist = customGenelist) |>
-    iSC.MEB::CreateNeighbors(platform = "Visium") |>
-    iSC.MEB::runPCA(npcs = n_pca, pca.method = "APCA") |>
-    iSC.MEB::SetModelParameters(maxIter = maxIter, coreNum = length(seu_list)) |>
-    iSC.MEB::iSCMEB(K = k)
-}
-
-# install older version of Seurat
-# remotes::install_version("SeuratObject",
-#   version = "4.1.4",
-#   lib = "/stornext/Home/data/allstaff/w/wang.ch/R/x86_64-pc-linux-gnu-library/Seurat_4.4"
-# )
-# remotes::install_version("Seurat",
-#   version = "4.4.0",
-#   lib = "/stornext/Home/data/allstaff/w/wang.ch/R/x86_64-pc-linux-gnu-library/Seurat_4.4"
-# )
-# install latest version of Seurat for default library
-# install.packages("Seurat")
-# install.packages("SeuratObject")
-use_seurat_4_4 <- function(code) {
-  withr::with_libpaths(
-    new = "/stornext/Home/data/allstaff/w/wang.ch/R/x86_64-pc-linux-gnu-library/Seurat_4.4",
-    action = "prefix",
-    code = code
-  )
-}
+# Helper functions for RCTD cell type deconvolution and GC zone assignment.
 
 # check if a vector is consecutive
 # e.g. c("A", "A", "B", "B", "B") -> TRUE
@@ -135,4 +61,51 @@ run_RCTD <- function(spe, ref_sce, cell_type_col, rctd_mode = "doublet", max_cor
   cd <- cd[original_order, ]
 
   list(weights = mat, colData = cd)
+}
+
+# score_gc_zones() — codified DZ/LZ assignment of GC subclusters.
+#   expr: genes x subclusters matrix of mean marker counts per bin (one genotype;
+#         the same matrix shown in the GC marker heatmaps)
+#   sig:  tibble with columns gene, zone ("DZ"/"LZ")
+# Each gene is z-scored across subclusters; a subcluster's score is the mean z
+# of DZ markers minus the mean z of LZ markers (subcluster depth differences
+# cancel in the difference). The null distribution is every split of the
+# markers into two groups of the same sizes as DZ/LZ: enumerated exactly when
+# there are at most `max_splits` splits (e.g. 3,432 for 7 + 7 markers; no
+# seed involved), otherwise a random sample of `max_splits` splits with a fixed
+# `seed` (e.g. ~40 million splits for 14 + 14 markers). One-sided permutation p-values (DZ: null >= observed; LZ: null <=
+# observed) are Bonferroni-adjusted across the subclusters of the genotype; a
+# subcluster is DZ / LZ if the adjusted p-value is < alpha, otherwise unassigned.
+score_gc_zones <- function(expr, sig, alpha = 0.05, max_splits = 1e5, seed = 1) {
+  sig <- sig[sig$gene %in% rownames(expr), ]
+  z <- t(scale(t(expr[sig$gene, , drop = FALSE])))
+  keep <- stats::complete.cases(z) # drop genes with no variance across subclusters
+  z <- z[keep, , drop = FALSE]
+  zone <- sig$zone[keep]
+  n_dz <- sum(zone == "DZ")
+  score_of <- function(dz_rows) colMeans(z[dz_rows, , drop = FALSE]) - colMeans(z[-dz_rows, , drop = FALSE])
+  observed <- score_of(which(zone == "DZ"))
+  if (choose(nrow(z), n_dz) <= max_splits) {
+    splits <- utils::combn(nrow(z), n_dz)
+  } else {
+    set.seed(seed)
+    splits <- replicate(max_splits, sort(sample.int(nrow(z), n_dz)))
+  }
+  null <- apply(splits, 2, score_of) # subclusters x splits
+  null <- matrix(null, nrow = ncol(z), dimnames = list(colnames(z), NULL))
+  k <- ncol(z)
+  tibble::tibble(
+    cluster = colnames(z),
+    score = unname(observed),
+    p_dz = rowMeans(null >= observed),
+    p_lz = rowMeans(null <= observed),
+    p_dz_adj = pmin(1, p_dz * k),
+    p_lz_adj = pmin(1, p_lz * k),
+    n_markers = nrow(z),
+    zone = dplyr::case_when(
+      p_dz_adj < alpha ~ "Dark zone",
+      p_lz_adj < alpha ~ "Light zone",
+      .default = "Germinal centre (unassigned)"
+    )
+  )
 }

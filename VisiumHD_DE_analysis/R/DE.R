@@ -1,54 +1,33 @@
-# Helper functions for pseudo-bulk differential expression and enrichment analysis.
+# GO enrichment helper for the dark zone vs light zone analysis (Fig 5H).
 
-# aggregate_sample_bulk_counts() sums raw counts per gene × sample across all
-# bins in a combined SPE, optionally filtering out genes (e.g. immunoglobulin genes
-# `symbols_pattern = "^Ig"`).
-aggregate_sample_bulk_counts <- function(combined_spe, set.names = "symbol", symbols_pattern = "^Ig") {
-  combined_spe <- combined_spe[!is.na(rowData(combined_spe)[, set.names]), ]
-  if (!is.na(symbols_pattern)) {
-    combined_spe <- combined_spe[!grepl(symbols_pattern, rowData(combined_spe)$symbol), ]
+# for Fig 5H (adapted from S. Studniberg's VisiumHD_DZvsLZinWT.qmd)
+goana_bp <- function(fit, coef = 1, direction = c("up", "down"), fdr = 0.05,
+                     id_col = "EnsembleID", id_type = "ENSEMBL", universe = NULL) {
+  direction <- match.arg(direction)
+  tt <- limma::topTable(fit, coef = coef, number = Inf, sort.by = "none")
+  tt$entrez <- AnnotationDbi::mapIds(
+    org.Mm.eg.db::org.Mm.eg.db,
+    keys = as.character(tt[[id_col]]),
+    keytype = id_type, column = "ENTREZID", multiVals = "first"
+  )
+  na <- is.na(tt$entrez) # rescue unmapped ids (e.g. Ig genes) via symbol
+  if (any(na) && "symbol" %in% colnames(tt)) {
+    tt$entrez[na] <- AnnotationDbi::mapIds(
+      org.Mm.eg.db::org.Mm.eg.db,
+      keys = as.character(tt$symbol[na]),
+      keytype = "SYMBOL", column = "ENTREZID", multiVals = "first"
+    )
   }
-  rownames(combined_spe) <- rowData(combined_spe)[, set.names]
-  sample_bulk_counts <- combined_spe |>
-    counts() |>
-    t() |>
-    as.matrix() |>
-    by(combined_spe$sample_id, colSums) |>
-    sapply(identity) |>
-    by(rownames(combined_spe), colSums) |>
-    sapply(identity) |>
-    t()
-  return(sample_bulk_counts)
-}
-
-my_enrichGO <- function(gene_list, key_type = "ensembl_gene_id", ont = "BP") {
-  entriz_ids <- use_mart_sleep(dataset = "mmusculus_gene_ensembl") |>
-    biomaRt::select(
-      keys = gene_list,
-      keytype = key_type,
-      columns = c(key_type, "entrezgene_id")
-    ) |>
-    na.omit()
-  clusterProfiler::enrichGO(
-    gene = as.character(entriz_ids$entrezgene_id),
-    OrgDb = org.Mm.eg.db::org.Mm.eg.db, # mouse
-    keyType = "ENTREZID",
-    ont = ont,
-    readable = TRUE
-  )
-}
-
-my_enrichKEGG <- function(gene_list, key_type = "ensembl_gene_id") {
-  entriz_ids <- use_mart_sleep(dataset = "mmusculus_gene_ensembl") |>
-    biomaRt::select(
-      keys = gene_list,
-      keytype = key_type,
-      columns = c(key_type, "entrezgene_id")
-    ) |>
-    na.omit()
-  clusterProfiler::enrichKEGG(
-    gene = as.character(entriz_ids$entrezgene_id),
-    organism = "mmu",
-    pvalueCutoff = 0.05
-  )
+  sig <- tt[!is.na(tt$adj.P.Val) & tt$adj.P.Val < fdr, ]
+  de <- if (direction == "up") sig$entrez[sig$logFC > 0] else sig$entrez[sig$logFC < 0]
+  de <- unique(stats::na.omit(de))
+  go <- if (is.null(universe)) {
+    limma::goana(de, species = "Mm") # default (genome) universe, as collaborator used
+  } else {
+    limma::goana(de, universe = universe, species = "Mm")
+  }
+  go <- limma::topGO(go, ontology = "BP", number = Inf) # BP only, ranked by P.DE
+  go$adj.P.Val <- stats::p.adjust(go$P.DE, method = "BH")
+  go$n_de <- length(de)
+  go
 }

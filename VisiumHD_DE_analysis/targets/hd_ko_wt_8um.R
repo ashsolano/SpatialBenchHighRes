@@ -1,7 +1,7 @@
 # Analysis targets for the Tbx21 KO vs wild-type Visium HD experiment.
 # Four mouse spleen sections (2 KO: 167, 168; 2 WT: 709, 713) sequenced at 8 µm resolution.
 # Each tar_target() is a node in the dependency graph; targets is responsible for caching
-# and re-running only what is outdated.  See README.md for a narrative overview.
+# and re-running only what is outdated.  See README.md for an overview.
 
 list(
   # ---------------------------------------------------------------------------
@@ -10,9 +10,17 @@ list(
   # mappings used for deduplication and annotation downstream.
   # The raw CSV uses "|"-separated fields, so these are converted to commas first.
   # ---------------------------------------------------------------------------
+  # `probe_set_file` is tracked as a workflow input (format = "file") so the
+  # dependency is explicit and re-parsed if the file changes. Copied into the
+  # repo from the SpaceRanger output `.../G000218_batch33_168/outs/probe_set.csv`.
+  tar_target(
+    probe_set_file,
+    "data/probe_set.csv",
+    format = "file"
+  ),
   tar_target(probe_set_v2_df,
     deployment = "main",
-    read_file("/stornext/Projects/score/Analyses/G000218_spatial_benchmarking_study_batch33/extdata/SpaceRanger/H1-7HZCTJJ/G000218_batch33_168/outs/probe_set.csv") |>
+    read_file(probe_set_file) |>
       str_replace_all("\\|", ",") |>
       str_replace("probe_id", "id,symbol,id2") |>
       read_csv(comment = "#")
@@ -23,7 +31,8 @@ list(
   # For each of the four samples:
   #   seu  — load the pre-processed Seurat RDS, switch to the 8 µm assay, and
   #           apply relative-counts (RC) normalisation (scale factor 5 000).
-  #   svg  — identify spatially variable genes with Seurat FindVariableFeatures.
+  #   svg  — highly variable genes from Seurat FindVariableFeatures (the "svg"
+  #           target names are historical).
   #   spe  — convert Seurat to SpatialExperiment for Bioconductor compatibility.
   #   spe_banksy_neighborhood — augment each bin's expression vector with a
   #           weighted average of its k_geom=6 spatial neighbours (Banksy step 1).
@@ -32,10 +41,10 @@ list(
     # set up the Seurat objects paths and names
     values = tibble::tibble(
       seurat_files = c(
-        "/vast/projects/SpatialBench/VisiumHD/normalized_obj_08016um/batch33_167.rds",
-        "/vast/projects/SpatialBench/VisiumHD/normalized_obj_08016um/batch33_168.rds",
-        "/vast/projects/SpatialBench/VisiumHD/normalized_obj_08016um/batch33_709.rds",
-        "/vast/projects/SpatialBench/VisiumHD/normalized_obj_08016um/batch33_713.rds"
+        "data/normalized_obj_08016um/batch33_167.rds",
+        "data/normalized_obj_08016um/batch33_168.rds",
+        "data/normalized_obj_08016um/batch33_709.rds",
+        "data/normalized_obj_08016um/batch33_713.rds"
       ),
       target_names = c("hd_ko_8um_167", "hd_ko_8um_168", "hd_wt_8um_709", "hd_wt_8um_713")
     ),
@@ -51,14 +60,14 @@ list(
         })() |>
         Seurat::NormalizeData(scale.factor = 5000, normalization.method = "RC"),
       resources = tar_resources(
-        crew = tar_resources_crew(controller = "slurm_1c40g")
+        crew = tar_resources_crew(controller = "scheduler_1c40g")
       )
     ),
     tar_target(
       svg,
       SeuratObject::VariableFeatures(Seurat::FindVariableFeatures(seu)),
       resources = tar_resources(
-        crew = tar_resources_crew(controller = "slurm_1c20g")
+        crew = tar_resources_crew(controller = "scheduler_1c20g")
       )
     ),
 
@@ -67,7 +76,7 @@ list(
       spe,
       seu_to_spe_visium_hd(seu, sample_id = target_names, assay = "Spatial.008um", image = "slice1.008um"),
       resources = tar_resources(
-        crew = tar_resources_crew(controller = "slurm_1c40g")
+        crew = tar_resources_crew(controller = "scheduler_1c40g")
       )
     ),
 
@@ -79,12 +88,12 @@ list(
         assay_name = "normcounts", compute_agf = FALSE, k_geom = 6
       ),
       resources = tar_resources(
-        crew = tar_resources_crew(controller = "slurm_4c120g")
+        crew = tar_resources_crew(controller = "scheduler_4c120g")
       )
     )
   ),
   # ---------------------------------------------------------------------------
-  # Union of spatially variable genes across all four samples.
+  # Union of the per-sample highly variable genes (3,836 genes).
   # Using the union (rather than intersection) maximises the feature set fed
   # into Banksy PCA, retaining sample-specific spatial patterns.
   # ---------------------------------------------------------------------------
@@ -119,16 +128,13 @@ list(
       Banksy::runBanksyPCA(use_agf = FALSE, lambda = 0.2, group = "group", seed = 1000) |>
       Banksy::runBanksyUMAP(use_agf = FALSE, lambda = 0.2, seed = 1000),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c1000g")
+      crew = tar_resources_crew(controller = "scheduler_1c1000g")
     )
   ),
 
   # ---------------------------------------------------------------------------
   # Merge all four per-sample SPEs (without Banksy augmentation) into one
   # combined object and add a KO/WT group label.
-  # cue = tar_cue(mode = "never") freezes this target so it is not re-computed
-  # even if upstream inputs change (used to avoid re-running expensive steps
-  # after minor modifications that do not affect the merged counts).
   # ---------------------------------------------------------------------------
   # merge all spe objects
   tar_target(
@@ -145,11 +151,8 @@ list(
         x
       })(),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
-    ),
-    # commented out adding banksy stuff
-    # no need to re-run to get the same result without $cluster label
-    cue = tar_cue(mode = "never")
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
+    )
   ),
 
   # ---------------------------------------------------------------------------
@@ -160,13 +163,21 @@ list(
   #    counts and normalised counts are summed and the duplicates are collapsed.
   # 3. Ensembl IDs are matched from the probe set; two missing entries are
   #    patched manually (H2-M10, Tex19).
-  # 4. Chromosome names are fetched from Ensembl via biomaRt, needed for the
-  #    sex-linked gene set test downstream.
+  # 4. Chromosome names (needed for the sex-linked gene set test downstream)
+  #    are read from a static Ensembl gene -> chromosome table. It was originally
+  #    queried live from Ensembl via biomaRt (Apr 2025); that query no longer
+  #    works due to upstream API changes, so the exact annotation used in the
+  #    manuscript was exported to data/ensembl_chromosome_annotation.tsv
   # ---------------------------------------------------------------------------
+  tar_target(
+    chr_annotation_file,
+    "data/ensembl_chromosome_annotation.tsv",
+    format = "file"
+  ),
   # remove low quality area
   # add chromosome names
   tar_target(spe_hd_ko_wt_cut_8um,
-    (\(spe, probe_set) {
+    (\(spe, probe_set, chr_annotation) {
       tb <- spe |>
         spatialCoords() |>
         cbind(colData(spe))
@@ -198,40 +209,35 @@ list(
       rowData(spe)$EnsembleID <- probe_set$gene_id[match(rownames(spe), probe_set$symbol)]
       rowData(spe[c("H2-M10", "Tex19"), ])$EnsembleID <- c("ENSMUSG00000023083", "ENSMUSG00000039337")
 
-      # add chromosome names
-      mart_table <-
-        use_mart() |>
-        biomaRt::select(
-          keys = rowData(spe)$EnsembleID,
-          keytype = "ensembl_gene_id",
-          columns = c("ensembl_gene_id", "chromosome_name")
-        )
+      # add chromosome names (genes absent from the table stay "NotFound")
       rowData(spe)$chromosome_name <- "NotFound"
-      rowData(spe)[
-        match(mart_table$ensembl_gene_id, rowData(spe)$EnsembleID),
-        "chromosome_name"
-      ] <- mart_table$chromosome_name
+      matched <- match(chr_annotation$ensembl_gene_id, rowData(spe)$EnsembleID)
+      rowData(spe)[matched[!is.na(matched)], "chromosome_name"] <-
+        chr_annotation$chromosome_name[!is.na(matched)]
 
       spe
-    })(spe_hd_ko_wt_8um, probe_set_v2_df),
-    resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
+    })(
+      spe_hd_ko_wt_8um,
+      probe_set_v2_df,
+      readr::read_tsv(chr_annotation_file, col_types = "cc")
     ),
-    # commented out adding banksy stuff
-    # no need to re-run to get the same result without $cluster label
-    cue = tar_cue(mode = "never")
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
+    )
   ),
 
   # ---------------------------------------------------------------------------
-  # Single-cell reference preparation for RCTD deconvolution.
-  # A Flex single-cell RNA-seq annoteted reference is loaded
+  # snRNA-seq reference preparation for RCTD deconvolution.
+  # The annotated Flex snRNA-seq reference is loaded
   # and log-normalised.  SCDC additionally requires an ExpressionSet (eset).
   # ---------------------------------------------------------------------------
-  # Deconvolution with RCTD using Flex single-cell reference
+  # Deconvolution with RCTD using the Flex snRNA-seq reference
   tar_target(
     yining_flex_sce,
     {
-      seu <- readRDS("/vast/projects/SpatialBench/scGEM_subcluster/scFlex_seu.rds")
+      # data/scFlex_seu.rds: Flex snRNA-seq annotated reference (a large input,
+      # not version-controlled; see README "Large inputs").
+      seu <- readRDS("data/scFlex_seu.rds")
       # Layers have different number of genes
       # need to be consistent to convert to SCE
       SeuratObject::LayerData(seu, "counts") <-
@@ -267,6 +273,10 @@ list(
   # Each 8 µm bin is assigned a primary cell type from the single-cell
   # reference.  run_RCTD() (R/clustering.R) splits by sample, runs RCTD
   # per-sample in parallel, then reassembles in the original bin order.
+  # NOTE: the cell-type labels are NOT hand-assigned here — they are inherited
+  # directly from the annotated reference's `cluster_label` column (see
+  # `cell_type_col = "cluster_label"` below). Only the GC dark-/light-zone split,
+  # which the reference does not resolve, is derived downstream.
   # ---------------------------------------------------------------------------
   tar_target(
     rctd_results_hd_ko_wt_8um,
@@ -277,19 +287,138 @@ list(
       max_cores = 32
     ),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_32c500g")
+      crew = tar_resources_crew(controller = "scheduler_32c500g")
     )
+  ),
+  # ---------------------------------------------------------------------------
+  # Bin-level QC flags (one row per bin, aligned to spe_hd_ko_wt_cut_8um, the
+  # RCTD results and spe_hd_ko_wt_cut_8um_labeled).
+  # RCTD is run on all in-tissue bins; QC is applied afterwards, so QC choices
+  # can change without re-running RCTD (bins removed by QC carry very few
+  # counts, so they have negligible influence on RCTD's per-sample fit).
+  # RCTD is mostly per bin fitting, plus its output is also used for QC.
+  #   main_tissue — bin is in the main tissue section, not a detached
+  #                 fragment / debris of < 1000 connected bins (flag_main_tissue)
+  #   mito_pass   — mitochondrial % not a high outlier (3 MADs above the median;
+  #                 zero-count bins, with undefined mito %, fail)
+  #   rctd_pass   — RCTD did not reject the bin (spot_class != "reject")
+  #   local_pass  — not a SpotSweeper local outlier (library size, detected
+  #                 genes or mito %, 3 MADs vs the 48 nearest bins; OSTA's
+  #                 Visium HD recommendation). Flags only ~0.1% of bins beyond
+  #                 the other filters (qc_summary_hd_ko_wt_8um$pct_local_only).
+  #   qc_pass     — all of the above; used for GC sub-clustering, the UMAP,
+  #                 pseudo-bulk DE and DE-matched plots
+  # Library size / detected genes are deliberately not filtered globally: these
+  # are not sensible with spatial bins, which are not single cells and have
+  # variable number of cells per bin. SpotSweeper is more appropriate here.
+  # ---------------------------------------------------------------------------
+  # Per-bin QC metrics (small table aligned to spe_hd_ko_wt_cut_8um columns),
+  # so the QC targets below do not need to load the full object.
+  tar_target(
+    bin_qc_metrics_hd_ko_wt_8um,
+    {
+      spe <- spe_hd_ko_wt_cut_8um
+      qc <- scuttle::perCellQCMetrics(
+        spe,
+        subsets = list(mt = str_detect(rownames(spe), "^mt-"))
+      )
+      rc <- stringr::str_match(colnames(spe), "s_\\d+um_(\\d+)_(\\d+)")
+      stopifnot(!anyNA(rc[, 1]))
+      tibble(
+        sample_id = spe$sample_id,
+        array_row = as.integer(rc[, 2]),
+        array_col = as.integer(rc[, 3]),
+        sum = qc$sum,
+        detected = qc$detected,
+        mt_percent = qc$subsets_mt_percent,
+        main_tissue = flag_main_tissue(colnames(spe), spe$sample_id, min_bins = 1000)
+      )
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
+    )
+  ),
+
+  # SpotSweeper local outliers, one branch per sample x metric (12 jobs
+  # in parallel; the per-bin scoring in SpotSweeper is a serial R loop).
+  # Combined into qc_flags_hd_ko_wt_8um$local_pass.
+  tar_target(spotsweeper_samples, unique(bin_qc_metrics_hd_ko_wt_8um$sample_id)),
+  tar_target(spotsweeper_metrics, c("sum", "detected", "mt_percent")),
+  tar_target(
+    spotsweeper_branches_hd_ko_wt_8um,
+    run_local_outliers(bin_qc_metrics_hd_ko_wt_8um, spotsweeper_samples, spotsweeper_metrics),
+    pattern = cross(spotsweeper_samples, spotsweeper_metrics),
+    # no `packages =` here: SpotSweeper is called via `::` inside the helper.
+    # Declaring it would make targets load it wherever this result is read,
+    # and SpotSweeper (terra) only loads where the geo libraries are available.
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c20g_geo")
+    )
+  ),
+  # One row per bin (aligned to spe_hd_ko_wt_cut_8um). Outlier flags are NA for
+  # bins not tested (debris fragments, zero-count bins).
+  tar_target(
+    spotsweeper_hd_ko_wt_8um,
+    {
+      wide <- spotsweeper_branches_hd_ko_wt_8um |>
+        select(bin, metric, outlier) |>
+        tidyr::pivot_wider(names_from = metric, values_from = outlier,
+                           names_glue = "{metric}_local_outlier")
+      out <- tibble(bin = seq_len(nrow(bin_qc_metrics_hd_ko_wt_8um)),
+                    sample_id = bin_qc_metrics_hd_ko_wt_8um$sample_id) |>
+        left_join(wide, by = "bin") |>
+        mutate(local_outlier = sum_local_outlier | detected_local_outlier |
+                 mt_percent_local_outlier)
+      stopifnot(nrow(out) == nrow(bin_qc_metrics_hd_ko_wt_8um))
+      out
+    }
+  ),
+
+  tar_target(
+    qc_flags_hd_ko_wt_8um,
+    {
+      m <- bin_qc_metrics_hd_ko_wt_8um
+      # zero-count bins have an undefined (NaN) mito %; treat them as failing
+      mito_pass <- !scuttle::isOutlier(m$mt_percent, type = "higher")
+      mito_pass[is.na(mito_pass)] <- FALSE
+      tibble(
+        sample_id = m$sample_id,
+        main_tissue = m$main_tissue,
+        mito_pass = as.vector(mito_pass),
+        rctd_pass = rctd_results_hd_ko_wt_8um$colData$spot_class != "reject",
+        # untested bins (debris, zero counts) already fail the filters above
+        local_pass = !dplyr::coalesce(spotsweeper_hd_ko_wt_8um$local_outlier, FALSE)
+      ) |>
+        mutate(qc_pass = main_tissue & mito_pass & rctd_pass & local_pass)
+    }
+  ),
+  tar_target(
+    qc_summary_hd_ko_wt_8um,
+    qc_flags_hd_ko_wt_8um |>
+      group_by(sample_id) |>
+      summarise(
+        bins = n(),
+        pct_debris = mean(!main_tissue) * 100,
+        pct_mito_fail = mean(!mito_pass) * 100,
+        pct_rctd_reject = mean(!rctd_pass) * 100,
+        pct_local_outlier = mean(!local_pass) * 100,
+        # removed only by SpotSweeper (not by debris / mito / RCTD filters)
+        pct_local_only = mean(!local_pass & main_tissue & mito_pass & rctd_pass) * 100,
+        pct_removed = mean(!qc_pass) * 100,
+        bins_kept = sum(qc_pass)
+      )
   ),
   # ---------------------------------------------------------------------------
   # GC B cell subclustering to resolve dark zone (DZ) and light zone (LZ).
   # The single-cell reference does not distinguish DZ and LZ GC B cells, so
   # these are identified spatially:
-  #   1. Bins classified as "GC B cells" by RCTD are extracted separately for
-  #      KO and WT (keeping only the spatially trimmed region of sample 709).
+  #   1. Bins passing QC (qc_flags_hd_ko_wt_8um) and classified as "GC B cells"
+  #      by RCTD are extracted separately for KO and WT (keeping only the
+  #      spatially trimmed region of sample 709).
   #   2. Banksy is re-run at resolution 0.5 on each subset to produce fine
   #      spatial subclusters.
-  #   3. Subcluster-to-zone assignments (below) are based on expression of
-  #      DZ/LZ marker genes.
+  #   3. Subclusters are assigned to DZ / LZ by a codified marker-score rule
+  #      (gc_subcluster_zones_hd_ko_wt_8um, below).
   # ---------------------------------------------------------------------------
   # do not have DZ LZ in reference, use Banksy to cluster on GC B cells
   # to annotate DZ and LZ
@@ -303,7 +432,8 @@ list(
       spe <- spe[, tb$sample_id != "hd_wt_8um_709" | tb$y >= 2.13 * tb$x - 16000]
 
       colnames(spe) <- seq_len(ncol(spe))
-      subset_cells <- rctd_results_hd_ko_wt_8um$colData$spot_class != "reject" &
+      # bins passing QC (incl. not RCTD-rejected), classified as GC B cells
+      subset_cells <- qc_flags_hd_ko_wt_8um$qc_pass &
         rctd_results_hd_ko_wt_8um$colData$first_type == "GC B cells" &
         spe$group == "ko"
       spe <- spe[, subset_cells]
@@ -313,7 +443,7 @@ list(
       )
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c500g")
+      crew = tar_resources_crew(controller = "scheduler_1c500g")
     )
   ),
   tar_target(
@@ -326,7 +456,8 @@ list(
       spe <- spe[, tb$sample_id != "hd_wt_8um_709" | tb$y >= 2.13 * tb$x - 16000]
 
       colnames(spe) <- seq_len(ncol(spe))
-      subset_cells <- rctd_results_hd_ko_wt_8um$colData$spot_class != "reject" &
+      # bins passing QC (incl. not RCTD-rejected), classified as GC B cells
+      subset_cells <- qc_flags_hd_ko_wt_8um$qc_pass &
         rctd_results_hd_ko_wt_8um$colData$first_type == "GC B cells" &
         spe$group == "wt"
       spe <- spe[, subset_cells]
@@ -336,21 +467,73 @@ list(
       )
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c500g")
+      crew = tar_resources_crew(controller = "scheduler_1c500g")
     )
   ),
   # ---------------------------------------------------------------------------
+  # Codified DZ/LZ assignment
+  # Mean marker counts per bin for each GC subcluster (genes x subclusters, per
+  # genotype; the matrix shown in the GC marker heatmaps), then score_gc_zones():
+  # mean z of DZ minus LZ markers vs all splits of the markers (exact
+  # permutation), Bonferroni-adjusted across subclusters, alpha = 0.05.
+  # Assignment uses the markers NOT in the Victora et al. signature
+  # (dz_lz_signatures_novic), keeping Victora for independent validation; the
+  # full marker list is scored for comparison only.
+  # ---------------------------------------------------------------------------
+  tar_target(
+    gc_subcluster_marker_expr_hd_ko_wt_8um,
+    lapply(
+      list(
+        ko = rctd_hd_ko_wt_8um_ko_gc_subclusters,
+        wt = rctd_hd_ko_wt_8um_wt_gc_subclusters
+      ),
+      function(subclusters) {
+        spe <- spe_hd_ko_wt_cut_8um[
+          intersect(dz_lz_signatures$gene, rownames(spe_hd_ko_wt_cut_8um)),
+          as.numeric(colnames(subclusters))
+        ]
+        cluster <- subclusters$clust_M0_lam0.2_k50_res0.5
+        mtx <- SingleCellExperiment::counts(spe) |>
+          as("CsparseMatrix") |>
+          S4Arrays::colsum(group = cluster, reorder = TRUE)
+        n <- table(cluster)
+        list(
+          expr = sweep(as.matrix(mtx), 2, as.numeric(n[colnames(mtx)]), "/"),
+          n_bins = setNames(as.integer(n), names(n))
+        )
+      }
+    ),
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
+    )
+  ),
+  tar_target(
+    gc_subcluster_zones_hd_ko_wt_8um,
+    lapply(names(gc_subcluster_marker_expr_hd_ko_wt_8um), function(g) {
+      x <- gc_subcluster_marker_expr_hd_ko_wt_8um[[g]]
+      dplyr::bind_rows(
+        score_gc_zones(x$expr, dz_lz_signatures_novic) |> mutate(markers = "non-Victora (used)"),
+        score_gc_zones(x$expr, dz_lz_signatures) |> mutate(markers = "full (comparison)")
+      ) |>
+        mutate(group = g, n_bins = x$n_bins[cluster])
+    }) |>
+      dplyr::bind_rows()
+  ),
+  # ---------------------------------------------------------------------------
   # Merge GC subcluster DZ/LZ labels back into the full RCTD label vector.
-  # GC B cells not assigned to a DZ/LZ subcluster (with mixed / unclear signatures)
-  # are labelled "Germinal centre (unassigned)".
+  # Zones come from the codified rule (gc_subcluster_zones_hd_ko_wt_8um,
+  # non-Victora markers), applied identically to KO and WT; no subcluster
+  # numbers are hard-coded. GC B cells in subclusters without a significant
+  # DZ/LZ signature are labelled "Germinal centre (unassigned)".
   # ---------------------------------------------------------------------------
   # combine subcluster labels with RCTD labels
   tar_target(
     rctd_subclustered_labels_hd_ko_wt_8um,
     {
       labels <- rctd_results_hd_ko_wt_8um$colData$first_type
-      #labels[as.numeric(colnames(rctd_hd_ko_wt_8um_wt_gc_subclusters))] <-
-      #  as.characte(rctd_hd_ko_wt_8um_wt_gc_subclusters$clust_M0_lam0.2_k50_res0.3)
+      zones <- gc_subcluster_zones_hd_ko_wt_8um |>
+        filter(markers == "non-Victora (used)") |>
+        select(group, cluster, annotation = zone)
       subclusters <- tibble(
         idx = as.numeric(colnames(rctd_hd_ko_wt_8um_wt_gc_subclusters)),
         cluster = as.character(rctd_hd_ko_wt_8um_wt_gc_subclusters$clust_M0_lam0.2_k50_res0.5),
@@ -363,15 +546,8 @@ list(
             group = "ko"
           )
         ) |>
-        mutate(
-          annotation = case_when(
-            group == "ko" & cluster %in% c("1", "4") ~ "Light zone",
-            group == "ko" & cluster %in% c("2") ~ "Dark zone",
-            group == "wt" & cluster %in% c("2") ~ "Light zone",
-            group == "wt" & cluster %in% c("1", "3") ~ "Dark zone",
-            .default = "Germinal centre (unassigned)"
-          )
-        )
+        left_join(zones, by = c("group", "cluster"))
+      stopifnot(!anyNA(subclusters$annotation))
       labels[subclusters$idx] <- subclusters$annotation
       # there were GC B cells not assigned (reject by RCTD)
       # rename GC B cells to Germinial centre (unassigned)
@@ -405,8 +581,9 @@ list(
       )
 
       spe$cluster <- rctd_subclustered_labels_hd_ko_wt_8um
-      spe$filter <- spe$sum >= 175 & spe$subsets_mt_percent < 2 & spe$spot_class != "reject"
-      # spe$filter <- spe$sum > 0
+      # mito-% flag (spe$filter, used by some previous plots) and the combined bin QC
+      spe$filter <- qc_flags_hd_ko_wt_8um$mito_pass
+      spe$qc_pass <- qc_flags_hd_ko_wt_8um$qc_pass
 
       spe_umap <- spe_umap_hd_ko_wt_8um
       tb <- spe_umap |>
@@ -419,7 +596,7 @@ list(
       spe
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c120g")
+      crew = tar_resources_crew(controller = "scheduler_1c120g")
     )
   ),
 
@@ -427,7 +604,6 @@ list(
   # Marker gene lists for heatmap annotation.
   # zone_markers_df  — curated markers for each splenic zone/cell type,
   #                    used to confirm cell type assignments.
-  # dark_light_zone_markers — DZ and LZ marker genes
   # ---------------------------------------------------------------------------
   # marker heatmap
   tar_target(zone_markers_df, list(
@@ -451,48 +627,16 @@ list(
     na.omit()
   ),
 
-  tar_target(
-    dark_light_zone_markers,
-    tibble::tribble(
-      ~gene, ~zone,
-      "Rrm1", "dark_zone",
-      "Cdca8", "dark_zone",
-      "Lmnb1", "dark_zone",
-      "Gpsm2", "dark_zone",
-      "Nek2", "dark_zone",
-      "Pfn2", "dark_zone",
-      "Reln", "dark_zone",
-      "Anxa2", "dark_zone",
-      "Lmo4", "dark_zone",
-      "Polh", "dark_zone",
-      "Akap12", "dark_zone",
-      "Ube2h", "dark_zone",
-      "Otub2", "dark_zone",
-      "Scn8a", "dark_zone",
-      "Tifa", "dark_zone",
-      # "Actb", "light_zone",
-      "Cd38", "light_zone",
-      "Stx11", "light_zone",
-      "Nfkbie", "light_zone",
-      "Samsn1", "light_zone",
-      "Serpinb6b", "light_zone",
-      "Cd83", "light_zone",
-      "Cd86", "light_zone",
-      "Cd40", "light_zone",
-      "Gstt2", "light_zone",
-      "B3gnt5", "light_zone",
-      # "Gas5", "light_zone",
-      "Fcer2a", "light_zone",
-      "Ankrd33b", "light_zone",
-      "Ncf1", "light_zone",
-      "Nfkbid", "light_zone"
-    ) |>
-      mutate(EnsembleID = gene)
-  ),
-
   # ---------------------------------------------------------------------------
   # Pseudo-bulk differential expression: KO vs WT
-  # Step 1 — Aggregate raw counts per cell type × sample (pseudo_bulk_counts).
+  # NOTE ON THE CONTRAST: this pipeline tests a single, intentionally fixed
+  # contrast — KO vs WT — not a config-driven set. The two-group design is
+  # derived directly from the sample names (genotype encoded by the "ko" tag in
+  # the column names); the contrast "groupko - groupwt" is defined at the efits
+  # target below. (The DZ-vs-LZ comparison is the analogous fixed contrast in its
+  # own section.) There is no external contrast-config file.
+  # Step 1 — Aggregate raw counts per cell type × sample (pseudo_bulk_counts),
+  #   using only bins passing QC (qc_flags_hd_ko_wt_8um$qc_pass).
   #   GC "Germinal centre" counts are the sum of DZ + LZ + unassigned bins.
   # Step 2 — For each cell type (vooms): filter low-expressed genes, TMM-
   #   normalise, and apply voom to estimate precision weights.
@@ -505,8 +649,9 @@ list(
     lapply(
       unique(rctd_subclustered_labels_hd_ko_wt_8um),
       function(cluster) {
-        spe <- spe_hd_ko_wt_cut_8um_labeled[, spe_hd_ko_wt_cut_8um_labeled$cluster == cluster]
-        # spe <- spe[, spe$filter]
+        spe <- spe_hd_ko_wt_cut_8um_labeled[
+          , spe_hd_ko_wt_cut_8um_labeled$cluster == cluster & qc_flags_hd_ko_wt_8um$qc_pass
+        ]
         SingleCellExperiment::counts(spe) |>
         as("CsparseMatrix") |>
         S4Arrays::colsum(group = spe$sample_id, reorder = TRUE)
@@ -518,7 +663,7 @@ list(
         x
       })(),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c80g")
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
     )
   ),
 
@@ -526,7 +671,7 @@ list(
     genes_hd_ko_wt_cut_8um,
     rowData(spe_hd_ko_wt_cut_8um),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
 
@@ -560,7 +705,7 @@ list(
       simplify = FALSE
     ),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
   tar_target(
@@ -592,8 +737,13 @@ list(
   #   cell type pseudo-bulk.
   # ---------------------------------------------------------------------------
   tar_target(
+    gcb_tbet_de_file,
+    "data/GCB-DE-D15.TbetKO_GCB.v.WT_GCB.csv",
+    format = "file"
+  ),
+  tar_target(
     prev_de,
-    read_csv("data/GCB-DE-D15.TbetKO_GCB.v.WT_GCB.csv") |>
+    read_csv(gcb_tbet_de_file) |>
       filter(adj.P.Val < 0.05)
   ),
   tar_target(
@@ -722,7 +872,7 @@ list(
       simplify = FALSE
     ),
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c40g")
+      crew = tar_resources_crew(controller = "scheduler_1c40g")
     )
   ),
   tar_target(
@@ -744,8 +894,13 @@ list(
     )
   ),
   tar_target(
+    gabriel_dzlz_file,
+    "data/Gabriel_etal_supp.xlsx",
+    format = "file"
+  ),
+  tar_target(
     bulk_dz_lz_signatures,
-    readxl::read_xlsx("data/Gabriel_etal_supp.xlsx", skip = 4) |>
+    readxl::read_xlsx(gabriel_dzlz_file, skip = 4) |>
       dplyr::filter(`Gene Symbol` != "---") |>
       dplyr::summarize(
         z = -mean(`Z-score`),
@@ -759,8 +914,13 @@ list(
       )
   ),
   tar_target(
+    dzlz_signature_file,
+    "data/DZLZ_signature.csv",
+    format = "file"
+  ),
+  tar_target(
     dz_lz_signatures,
-    read_csv("data/DZLZ_signature.csv") |>
+    read_csv(dzlz_signature_file) |>
     # Cc56: not a valid gene symbol, meant Cd56?
     #   Cd56 not in the count matrix
     # Reln was meant to be removed
@@ -768,6 +928,15 @@ list(
       filter(!Gene %in% c("Reln", "Cd56", "Gas5")) |>
       dplyr::rename_with(tolower) |>
       dplyr::mutate(EnsembleID = NA)
+  ),
+  tar_target(
+    dz_lz_signatures_novic,
+    # Non-circular DZ/LZ marker set: drop genes shared with the bulk (Victora
+    # et al.) signature, matched case-insensitively (dz_lz_signatures is mixed
+    # case, bulk_dz_lz_signatures is upper-case).
+    dz_lz_signatures[
+      !toupper(dz_lz_signatures$gene) %in% bulk_dz_lz_signatures$symbol,
+    ]
   ),
   tar_target(
     roasts_dz_lz_hd_ko_wt_cut_8um,
@@ -856,6 +1025,8 @@ list(
             )
         }
       ) |>
+      # sheet name: RCTD "Stem cells" are reported as progenitor-like in the manuscript
+      (\(l) setNames(l, dplyr::recode(names(l), "Stem cells" = "Progenitor-like cells")))() |>
       writexl::write_xlsx(
         path = output_file,
         format_headers = TRUE,
@@ -906,7 +1077,7 @@ list(
       )
     },
     resources = tar_resources(
-      crew = tar_resources_crew(controller = "slurm_1c20g")
+      crew = tar_resources_crew(controller = "scheduler_1c20g")
     )
   ),
 

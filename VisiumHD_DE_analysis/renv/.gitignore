@@ -1,0 +1,9 @@
+# cellar/
+library/
+local/
+# cellar/ is intentionally tracked: vendored source tarballs (spacexr/limma/edgeR)
+# that renv::restore() needs to reproduce versions not on CRAN/Bioc release repos.
+lock/
+python/
+sandbox/
+staging/

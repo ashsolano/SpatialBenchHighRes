@@ -1,5 +1,4 @@
-_targets/
-bluk_gsa_report/
+_targets
 cloupes/
 notebooks/*.html
 /.quarto/
@@ -7,3 +6,8 @@ notebooks/*.html
 *_cache/
 output
 logs/
+.DS_Store
+
+# Large external inputs under data
+data/normalized_obj_08016um/
+data/scFlex_seu.rds
