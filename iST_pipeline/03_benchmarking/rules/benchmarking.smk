@@ -2,7 +2,7 @@
 # Rules:   dataset_summary, scrna_correlation, qc_metrics, qc_metrics_roi, qc_spatial, moransi,
 #          qc_backgrounds, probe_rank, gene_comparison, variance_partition,
 #          segmentation_quality, segmentation_depth_curves, segmentation_depth_matched, segmentation_depth_targets,
-#          cell_type_embedding, gc_quantification, gc_zone_recovery, de_concordance
+#          cell_type_embedding, spatial_gene_expression, gc_quantification, gc_zone_recovery, de_concordance
 #
 # DAG (from 01_preprocessing binned objects; single job unless noted):
 #   dataset_summary      all platforms, all resolutions
@@ -18,6 +18,7 @@
 #                        -> matched: one job per platform x method; needs all methods' curves (native depth)
 #                        -> targets: single job; target tables
 #   cell_type_embedding  one job per cell_type_embedding platform; annotated objects
+#   spatial_gene_expression one job per platform; cell_type_embedding annotated objects
 #   gc_quantification    all spatial platforms; needs cell_type_embedding gc_coords
 #   gc_zone_recovery     one job per gc_zonation platform (MERSCOPE, Xenium); annotated objects
 #   de_concordance       pseudobulk_de outputs (MERSCOPE, Xenium; cells and 8um bins) + Visium HD fits and Tbet reference DE table (external)
@@ -33,6 +34,7 @@
 #   cell_type_embedding                          platforms, objects, silhouette, spatial, expression and marker settings
 #   stalign.microns_per_pixel                    Visium HD pixel size (cell_type_embedding spatial)
 #   spatial_analysis.scale_factor                LogNormalize scale factor (cell_type_embedding expression)
+#   spatial_gene_expression                      platforms, genes, animals, resources
 #   segmentation_comp                            metrics tables, methods, objects, MECR markers, purity settings, scRNA reference
 #   segmentation_depth                           thinning fractions, seeds, calibration, resources
 #   gc_quantification                            segmentation default, sensitivity alternatives, map animals
@@ -875,6 +877,55 @@ rule cell_type_embedding:
         mem_mb          = lambda wc: _CTE_RESOURCES[wc.platform]["mem_mb"],
         cpus_per_task   = lambda wc: _CTE_RESOURCES[wc.platform]["cpus_per_task"],
         runtime         = lambda wc: _CTE_RESOURCES[wc.platform]["runtime"],
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/{wildcards.platform}_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config   {params.configs}     \
+            --platform {wildcards.platform} \
+            --out_dir  {params.out_dir}     \
+            > {log} 2>&1
+        """
+
+
+# ---------------------------------------------------------------------------
+# Rule: spatial_gene_expression
+# ---------------------------------------------------------------------------
+# Per-unit counts and log-normalised expression of config spatial_gene_expression
+# genes for its animals, from the cell_type_embedding object of each platform
+# (same units and cell ids as gc_coords.rds), for fig4ext_fcer2a_maps.
+# Each job runs its own copy of the script.
+
+_sge = config["spatial_gene_expression"]
+
+
+rule spatial_gene_expression:
+    wildcard_constraints:
+        platform = "|".join(_sge["platforms"])
+    input:
+        script = "03_benchmarking/R/spatial_gene_expression.R",
+        utils  = "03_benchmarking/R/utils/cell_objects.R",
+        object = lambda wc: _cell_type_embedding_inputs(wc)[0]
+    output:
+        "results/03_benchmarking/spatial_gene_expression/{platform}/expression.rds"
+    log:
+        "logs/03_benchmarking/spatial_gene_expression/{platform}.log"
+    benchmark:
+        "benchmarks/03_benchmarking/spatial_gene_expression/{platform}.txt"
+    params:
+        configs    = _config_files(),
+        out_dir    = "results/03_benchmarking/spatial_gene_expression/{platform}",
+        script_dir = "logs/03_benchmarking/spatial_gene_expression/scripts"
+    envmodules:
+        "R/4.4.1",
+        "ImageMagick/7.1.1"
+    resources:
+        mem_mb          = lambda wc: _sge["resources"][wc.platform]["mem_mb"],
+        cpus_per_task   = 2,
+        runtime         = lambda wc: _sge["resources"][wc.platform]["runtime"],
         slurm_partition = "regular"
     shell:
         """

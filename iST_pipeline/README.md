@@ -128,6 +128,7 @@ feeding data into the manuscript figure scripts.
 | `de_concordance.R` | Cross-platform pseudobulk DE: top tables with CIs and TREAT for every platform, cell type and contrast (MERSCOPE, Xenium and Visium HD fits); KO vs WT log2 FC concordance (r, directional concordance) between platform pairs, and KO vs WT vs KO vs CTRL concordance within each imaging platform; Ly et al. (2019) Tbet reference signature (adj. P < 0.05) with imaging panel membership; Tbet signature ROAST (limma::roast, signature t as gene weights) on imaging cell and bin fits; cell-segmented vs 8 µm binned DE concordance, cell type composition and DE counts |
 | `gc_zone_recovery.R` | Joint GC B subclustering of all animals per platform (MERSCOPE, Xenium; Harmony by sample, Leiden at the resolution giving each of k = 2-5 clusters), DZ / LZ zone call per cluster from marker z-scores, k = 2 log2 FC and zone marker detection |
 | `cell_type_embedding.R` | Per-platform cell type UMAP coordinates, average silhouette width, composition per sample, cell centroids (µm, DBSCAN in-tissue flag, GC zone) for the spatial maps and for GC quantification (all animals), gene detection per sample and cell type with log-normalised expression for the spatial maps, and log-normalised GC zone marker genes for the zonation maps |
+| `spatial_gene_expression.R` | Per-unit counts and log-normalised expression of configured genes (Fcer2a) for the map animals, from the `cell_type_embedding` objects and units, for `fig4ext_fcer2a_maps` |
 | `gc_quantification.R` | GC segmentation per animal on Visium HD, MERSCOPE and Xenium (DBSCAN on GC B units, then a smoothed GC B fraction mask) with one-at-a-time parameter sensitivity; GC density and diameter, GC outlines for maps, KO vs WT % change and ratios with 95% CIs, Welch t-tests on animal values |
 | `utils/cell_objects.R` | Shared readers for annotated Seurat / SpatialExperiment objects: metadata, reductions, centroids and gene counts (sourced by `cell_type_embedding.R` and `pseudobulk_de.R`) |
 
@@ -183,6 +184,7 @@ profiles/
     de_concordance.R             Cross-platform DE tables, TREAT, log2 FC concordance and Tbet signature
     gc_zone_recovery.R           GC B subclustering at matched k and DZ / LZ zone calls
     cell_type_embedding.R        Cell type UMAP, ASW, composition, spatial coordinates and gene expression
+    spatial_gene_expression.R    Per-unit expression of selected genes for spatial maps
     gc_quantification.R          GC segmentation, density, diameter, sensitivity and Welch tests
     utils/
       cell_objects.R             Shared readers for annotated cell objects (incl. gene counts)
@@ -209,6 +211,7 @@ profiles/
       fig4ext_de_roast.R               Fig 4 extended: Tbet signature ROAST tables, MERSCOPE and Xenium
       fig4ext_de_bins.R                Fig 4 extended: cell-segmented vs 8 µm binned GC B proportion, DE and ROAST
       fig4ext_cell_type_maps_all.R     Fig 4 extended: cell type maps of every sample per platform; composition per sample
+      fig4ext_fcer2a_maps.R            Fig 4 extended: Fcer2a (CD23) maps, WT709, WT713, KO167, KO168, all platforms
       fig5ext_gc_quantification.R      Fig 5 extended: GC segmentation maps; GC density and diameter (all platforms; Visium HD WT and KO only)
       fig5ext_gc_zonation.R            Fig 5 extended: GC B subclustering, zone calls across k, example GCs and zone share
       fig5ext_gc_gallery.R             Fig 5 extended: per-platform GC gallery; full-tissue maps and largest GCs by zone

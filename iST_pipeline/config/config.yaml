@@ -956,6 +956,22 @@ cell_type_embedding:
 
 
 # ---------------------------------------------------------------------------
+# 03_benchmarking — per-unit gene expression for spatial maps (fig4ext_fcer2a_maps)
+# ---------------------------------------------------------------------------
+# Counts and log1p(count / unit total * spatial_analysis.scale_factor) of genes for
+# the units of animals, from the cell_type_embedding object of each platform (same
+# units and cell ids as gc_coords.rds). Resources per platform job.
+spatial_gene_expression:
+  platforms: [visiumhd, merscope, xenium]
+  genes: [Fcer2a]
+  animals: [wt709, wt713, ko167, ko168]
+  resources:
+    visiumhd: {mem_mb: 64000, runtime: 30}
+    merscope: {mem_mb: 48000, runtime: 30}
+    xenium:   {mem_mb: 48000, runtime: 30}
+
+
+# ---------------------------------------------------------------------------
 # Cross-platform DE (de_concordance, fig4 DE panels)
 # ---------------------------------------------------------------------------
 # platforms: imaging fits from pseudobulk_de for method; Visium HD limma fits
@@ -1097,3 +1113,21 @@ cell_type_maps_all:
   page_w_mm: 180
   bars_h_mm: 45
   bar_width: 0.6
+
+# ---------------------------------------------------------------------------
+# Fcer2a (CD23) maps (fig4ext_fcer2a_maps)
+# ---------------------------------------------------------------------------
+# fig4_tbx21_maps style (cell_type_embedding.expression map settings, colour limit per
+# platform row from detected units of the animals shown) for gene; framing as
+# fig5ext_gc_quantification maps (tissue outline centres, one square window over the
+# oriented outlines of animals, padded by pad). raster_um_per_px as fig4_tbx21_maps
+# (window / raster_pixels), so units keep their Fig 4 size. Sizes in mm.
+fcer2a_maps:
+  gene: Fcer2a
+  protein: CD23
+  platforms: [visiumhd, merscope, xenium]
+  animals: [wt709, wt713, ko167, ko168]
+  pad: 0.02
+  raster_um_per_px: 9.9
+  tile_mm: 33
+  spacing_mm: 1

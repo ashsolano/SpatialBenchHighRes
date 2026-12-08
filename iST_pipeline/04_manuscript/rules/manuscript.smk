@@ -286,6 +286,7 @@ rule fig4:
     input:
         script      = "04_manuscript/R/fig4.R",
         helpers     = "04_manuscript/R/utils/plot_helpers.R",   # DE volcano, gene labels, theme_de
+        maps        = "04_manuscript/R/utils/spatial_maps.R",   # orient_display, scale_bar, expression_layers
         umap_coords = expand("results/03_benchmarking/cell_type_embedding/{platform}/umap_coords.rds",
                              platform = list(config["cell_type_embedding"]["platforms"])),
         summary     = expand("results/03_benchmarking/cell_type_embedding/{platform}/asw_summary.rds",

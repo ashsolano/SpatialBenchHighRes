@@ -2,7 +2,7 @@
 #          fig2ext_probe_rank_persample, fig2ext_qc_violins, fig2ext_qc_spatial, fig3ext_segmentation_depth,
 #          fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts,
 #          fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers,
-#          fig4ext_cell_type_maps_all, fig5ext_gc_quantification, fig5ext_gc_zonation, fig5ext_gc_gallery
+#          fig4ext_cell_type_maps_all, fig4ext_fcer2a_maps, fig5ext_gc_quantification, fig5ext_gc_zonation, fig5ext_gc_gallery
 # Purpose: Extended manuscript figures from pre-computed benchmarking outputs
 #          (plotting only). Extended Data numbers are mapped in CLAUDE.md.
 # Inputs:  results/03_benchmarking/scrna_correlation/correlation_by_reference.rds
@@ -21,6 +21,8 @@
 #            results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,gc_coords}.rds
 #          results/03_benchmarking/cell_type_embedding/visiumhd/gc_coords.rds (fig5ext_gc_gallery)
 #          results/03_benchmarking/cell_type_embedding/{platform}/{gc_coords,composition}.rds (fig4ext_cell_type_maps_all)
+#          results/03_benchmarking/{cell_type_embedding/{platform}/gc_coords,spatial_gene_expression/{platform}/expression,
+#            gc_quantification/outlines}.rds (fig4ext_fcer2a_maps)
 # Config keys used (fig2ext rules; fig1ext WT animals are set upstream in
 # scrna_correlation.R from config["scrna"]["wt_ids"]):
 #   config["spatial_analysis"]["merscope_samples"]       — animal columns
@@ -31,6 +33,7 @@
 #   config["de_concordance"]                             — platforms, pairs and plot settings (fig4ext)
 #   config["cell_type_embedding"]["markers"]             — platforms and marker genes (fig4ext_cell_type_markers)
 #   config["cell_type_maps_all"], config["cell_type_embedding"]["spatial"] — platforms, order, sizes, display (fig4ext_cell_type_maps_all)
+#   config["fcer2a_maps"], config["cell_type_embedding"] — gene, animals, framing, sizes; display, expression map style (fig4ext_fcer2a_maps)
 #   config["segmentation_comp"]                          — platforms, methods, cell types (fig3ext_segmentation_depth)
 #   config["gc_quantification"], config["cell_type_embedding"]["spatial"] — map animals, scale bar, display (fig5ext_gc_quantification)
 #   config["gc_zonation"]                                — platforms, k, markers, map animals, map window, scale bar (fig5ext_gc_zonation)
@@ -41,6 +44,7 @@
 #   extended_fig4ext_de_logfc_concordance, extended_fig4ext_de_volcano,
 #   extended_fig4ext_de_ctrl_contrasts, extended_fig4ext_de_roast,
 #   extended_fig4ext_de_bins, extended_fig4ext_cell_type_markers, extended_fig4ext_cell_type_maps_all,
+#   extended_fig4ext_fcer2a_maps,
 #   extended_fig5ext_gc_quantification, extended_fig5ext_gc_zonation,
 #   extended_fig5ext_gc_gallery, extended_all
 
@@ -660,6 +664,59 @@ rule fig4ext_cell_type_maps_all:
             --config  {params.configs} \
             --cte_dir {params.cte_dir} \
             --out_dir {params.out_dir} \
+            > {log} 2>&1
+        """
+
+# ---------------------------------------------------------------------------
+# Rule: fig4ext_fcer2a_maps
+# ---------------------------------------------------------------------------
+# Supports: fig4.R — fig4_tbx21_maps
+# Panel (single PDF): fcer2a_maps gene maps of its animals, one row per platform
+#   (fig4_tbx21_maps style: colour limit per platform, grey undetected units;
+#   framing as fig5ext_gc_quantification maps, 1 mm scale bars)
+# Each job runs its own copy of the script.
+
+_FCER2A_PLATFORMS = config["fcer2a_maps"]["platforms"]
+
+rule fig4ext_fcer2a_maps:
+    input:
+        script     = "04_manuscript/R/extended/fig4ext_fcer2a_maps.R",
+        maps       = "04_manuscript/R/utils/spatial_maps.R",        # orient_display, scale_bar, expression_layers, round_strips
+        palettes   = "04_manuscript/R/utils/palettes.R",
+        coords     = expand("results/03_benchmarking/cell_type_embedding/{platform}/gc_coords.rds", platform = _FCER2A_PLATFORMS),
+        expression = expand("results/03_benchmarking/spatial_gene_expression/{platform}/expression.rds", platform = _FCER2A_PLATFORMS),
+        outlines   = "results/03_benchmarking/gc_quantification/outlines.rds"
+    output:
+        "extended_figures/fig4ext_fcer2a_maps/fig4ext_fcer2a_maps.pdf"
+    log:
+        "logs/04_manuscript/extended/fig4ext_fcer2a_maps.log"
+    benchmark:
+        "benchmarks/04_manuscript/extended/fig4ext_fcer2a_maps.txt"
+    params:
+        configs    = _config_files(),
+        cte_dir    = "results/03_benchmarking/cell_type_embedding",
+        expr_dir   = "results/03_benchmarking/spatial_gene_expression",
+        gc_dir     = "results/03_benchmarking/gc_quantification",
+        out_dir    = "extended_figures/fig4ext_fcer2a_maps",
+        script_dir = "logs/04_manuscript/extended/scripts"
+    envmodules:
+        "R/4.4.1"
+    resources:
+        mem_mb          = 32000,
+        cpus_per_task   = 1,
+        runtime         = 30,
+        slurm_partition = "regular"
+    shell:
+        """
+        mkdir -p {params.script_dir}
+        script_copy={params.script_dir}/fig4ext_fcer2a_maps_${{SLURM_JOB_ID:-local}}.R
+        cp {input.script} $script_copy
+        Rscript --vanilla --verbose $script_copy \
+            --config   {params.configs}  \
+            --cte_dir  {params.cte_dir}  \
+            --expr_dir {params.expr_dir} \
+            --gc_dir   {params.gc_dir}   \
+            --out_dir  {params.out_dir}  \
             > {log} 2>&1
         """
 

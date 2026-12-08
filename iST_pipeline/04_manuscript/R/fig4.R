@@ -1,7 +1,7 @@
 # Purpose: Figure 4 panels: cell type UMAPs, ASW, cell type spatial maps, cell type proportions, GC B cell proportion, Tbx21 spatial maps, % Tbx21+ units, cell type composition of Tbx21+ units, and cross-platform pseudobulk DE (volcano, Tbet gene effect sizes, Tbet gene TREAT, KO vs WT log2 FC concordance)
 # Inputs:  config/config.yaml (cell_type_embedding, de_concordance), results/03_benchmarking/cell_type_embedding/{platform}/{umap_coords,asw_summary,spatial_coords,composition,gene_detection,spatial_expression}.rds, results/03_benchmarking/de_concordance/{de_tables,treat,logfc_pairs,concordance}.rds
 # Outputs: figures/fig4/fig4_{umaps,asw,cell_type_maps,cell_type_proportions,gc_b_proportion,tbx21_maps,tbx21_proportion,tbx21_cell_types,de_volcano,tbet_effect_sizes,tbet_treat,de_logfc_concordance}.pdf
-# Extended figures: fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts, fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers
+# Extended figures: fig4ext_de_logfc_concordance, fig4ext_de_volcano, fig4ext_de_ctrl_contrasts, fig4ext_de_roast, fig4ext_de_bins, fig4ext_cell_type_markers, fig4ext_cell_type_maps_all, fig4ext_fcer2a_maps
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -16,6 +16,7 @@ suppressPackageStartupMessages({
 source("04_manuscript/R/utils/theme.R")
 source("04_manuscript/R/utils/palettes.R")
 source("04_manuscript/R/utils/plot_helpers.R")
+source("04_manuscript/R/utils/spatial_maps.R")
 
 opt <- parse_args(OptionParser(option_list = list(
   make_option("--config", type = "character", default = "config/config.yaml"),
@@ -119,16 +120,7 @@ cts <- cte$spatial
 map_cfg <- cts$map
 animals <- unlist(cts$animals)
 
-# Mirror x, then rotate anticlockwise about the tissue centre
-orient <- function(d, platform, animal) {
-  t <- cts$display[[platform]][[animal]] %||% list()
-  x <- d$x - mean(range(d$x)); y <- d$y - mean(range(d$y))
-  if (isTRUE(t$mirror)) x <- -x
-  a <- (t$rotate %||% 0) * pi / 180
-  d$x <- x * cos(a) - y * sin(a)
-  d$y <- x * sin(a) + y * cos(a)
-  d
-}
+orient <- function(d, platform, animal) orient_display(d, cts$display[[platform]][[animal]])
 
 maps <- map_dfr(unlist(cts$platforms), \(p) read_platforms("spatial_coords.rds", p) |>
                   filter(in_tissue) |>
@@ -140,11 +132,7 @@ if (length(unknown)) stop("Cell types without a palette entry: ", paste(unknown,
 
 # Tissue centred in each tile; one square window for all tiles so they share a scale
 half <- max(abs(c(maps$x, maps$y))) * (1 + map_cfg$pad)
-bar_x <- half * 0.92 - c(map_cfg$scale_bar_um, 0)
-bar_y <- -half * 0.92
-cap <- 0.03 * half
-bar <- tibble::tibble(x = c(bar_x[1], bar_x[1], bar_x[2]), xend = c(bar_x[2], bar_x[1], bar_x[2]),
-                      y = c(bar_y, bar_y - cap, bar_y - cap), yend = c(bar_y, bar_y + cap, bar_y + cap))
+bar <- scale_bar(half, map_cfg$scale_bar_um)
 
 set.seed(map_cfg$seed)
 maps <- maps |>
@@ -235,7 +223,6 @@ message("Saved: fig4_gc_b_proportion.pdf")
 # ---- fig4_tbx21_maps ----
 ex <- cte$expression
 emap <- ex$map
-pow_trans <- function(p) scales::trans_new(paste0("pow-", p), \(x) x^p, \(x) x^(1 / p), domain = c(0, Inf))
 
 expr_maps <- read_platforms("spatial_expression.rds", ex$platforms) |>
   inner_join(select(maps, cell, x, y, platform, animal), by = "cell", relationship = "one-to-one")
@@ -245,23 +232,15 @@ if (nrow(expr_maps) != n_map_cells) stop(n_map_cells - nrow(expr_maps), " mapped
 # One row per platform with its own colour limit; detected units drawn in ascending expression
 expr_map_row <- function(key, first) {
   d <- filter(expr_maps, platform == label_of(key))
-  pos <- d |> filter(counts >= ex$min_count) |> arrange(logexpr)
-  upper <- unname(quantile(pos$logexpr, emap$upper_q))
+  upper <- expression_upper(d, ex$min_count, emap$upper_q)
   label <- tibble::tibble(animal = factor(levels(d$animal)[1], levels(d$animal)))
   ggplot(d, aes(x, y)) +
-    geom_scattermore(colour = emap$zero_colour, alpha = emap$zero_alpha,
-                     pointsize = map_cfg$raster_pointsize, pixels = rep(map_cfg$raster_pixels, 2)) +
-    geom_scattermore(data = pos, aes(colour = logexpr),
-                     pointsize = emap$pointsize[[key]], pixels = rep(map_cfg$raster_pixels, 2)) +
+    expression_layers(d, emap, ex$min_count, upper, map_cfg$raster_pointsize, emap$pointsize[[key]],
+                      map_cfg$raster_pixels) +
     geom_segment(data = bar, aes(x = x, xend = xend, y = y, yend = yend), colour = "white", linewidth = 0.4) +
     geom_text(data = label, aes(x = -half * 0.92, y = half * 0.92), label = ex$gene, fontface = "italic",
               colour = "white", size = 6 / .pt, hjust = 0, vjust = 1, family = "Arial") +
     facet_grid(platform ~ animal, switch = "y") +
-    scale_colour_gradientn(colours = unlist(emap$colours), values = unlist(emap$values), limits = c(0, upper),
-                           breaks = c(0, upper), labels = c("0", sprintf("%.1f", upper)),
-                           oob = scales::squish, transform = pow_trans(emap$power),
-                           name = "Log-normalised\nexpression") +
-    guides(colour = guide_colourbar(barwidth = unit(2, "mm"), barheight = unit(15, "mm"), ticks.colour = "black")) +
     coord_fixed(xlim = c(-half, half), ylim = c(-half, half), expand = FALSE) +
     theme_sb() +
     theme(

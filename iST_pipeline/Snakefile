@@ -547,6 +547,12 @@ rule benchmarking_cell_type_embedding:
                            "marker_expression.rds"])
 
 
+rule benchmarking_spatial_gene_expression:
+    input:
+        expand("results/03_benchmarking/spatial_gene_expression/{platform}/expression.rds",
+               platform = config["spatial_gene_expression"]["platforms"])
+
+
 rule benchmarking_gc_quantification:
     input:
         expand("results/03_benchmarking/gc_quantification/{file}",
@@ -597,6 +603,7 @@ rule benchmarking_all:
                            "asw_cluster.rds", "exclusions.rds", "composition.rds",
                            "spatial_coords.rds", "gene_detection.rds", "spatial_expression.rds",
                            "marker_expression.rds"]),
+        rules.benchmarking_spatial_gene_expression.input,
         expand("results/03_benchmarking/gc_quantification/{file}",
                file = ["gcs.rds", "animals.rds", "outlines.rds", "welch_tests.csv",
                        "ratio_ci.csv", "pct_change.csv", "sensitivity.csv"]),
@@ -826,6 +833,11 @@ rule extended_fig4ext_cell_type_maps_all:
         rules.fig4ext_cell_type_maps_all.output
 
 
+rule extended_fig4ext_fcer2a_maps:
+    input:
+        rules.fig4ext_fcer2a_maps.output
+
+
 rule extended_fig5ext_gc_quantification:
     input:
         expand("extended_figures/fig5ext_gc_quantification/{panel}.pdf",
@@ -863,6 +875,7 @@ rule extended_all:
         rules.extended_fig4ext_de_bins.input,
         rules.extended_fig4ext_cell_type_markers.input,
         rules.extended_fig4ext_cell_type_maps_all.input,
+        rules.extended_fig4ext_fcer2a_maps.input,
         rules.extended_fig5ext_gc_quantification.input,
         rules.extended_fig5ext_gc_zonation.input,
         rules.extended_fig5ext_gc_gallery.input
