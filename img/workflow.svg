@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="460" viewBox="0 0 820 460" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>SpatialBenchHighRes workflows</title>
+  <defs>
+    <linearGradient id="imaging" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4477AA"/>
+      <stop offset="1" stop-color="#AA3377"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
+    </marker>
+  </defs>
+
+  <!-- Data -->
+  <g>
+    <rect x="70" y="20" width="260" height="64" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="200" y="44" text-anchor="middle" font-size="13" fill="#57606a">Imaging data</text>
+    <rect x="108" y="54" width="74" height="20" rx="10" fill="#4477AA"/>
+    <text x="145" y="68" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">Xenium</text>
+    <rect x="190" y="54" width="92" height="20" rx="10" fill="#AA3377"/>
+    <text x="236" y="68" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">MERSCOPE</text>
+  </g>
+  <g>
+    <rect x="490" y="20" width="260" height="64" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="620" y="44" text-anchor="middle" font-size="13" fill="#57606a">Sequencing data</text>
+    <rect x="522" y="54" width="86" height="20" rx="10" fill="#4F8A1E"/>
+    <text x="565" y="68" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">Visium HD</text>
+    <rect x="616" y="54" width="90" height="20" rx="10" fill="#D4A017"/>
+    <text x="661" y="68" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2328">snRNA-seq</text>
+  </g>
+
+  <!-- Workflows -->
+  <g>
+    <rect x="20" y="150" width="250" height="60" rx="10" fill="url(#imaging)"/>
+    <text x="145" y="176" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Cellpose segmentation</text>
+    <text x="145" y="197" text-anchor="middle" font-size="11" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">cellpose_segmentation_pipeline</text>
+  </g>
+  <g>
+    <rect x="510" y="150" width="250" height="60" rx="10" fill="#4F8A1E"/>
+    <text x="635" y="176" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Visium HD analysis</text>
+    <text x="635" y="197" text-anchor="middle" font-size="11" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">VisiumHD_DE_analysis</text>
+  </g>
+  <g>
+    <rect x="285" y="270" width="250" height="60" rx="10" fill="url(#imaging)"/>
+    <text x="410" y="296" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Cross-platform analysis</text>
+    <text x="410" y="317" text-anchor="middle" font-size="11" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">iST_pipeline</text>
+  </g>
+
+  <!-- Outputs -->
+  <g>
+    <rect x="45" y="270" width="200" height="44" rx="10" fill="#f6f8fa" stroke="#8b949e" stroke-dasharray="5 4"/>
+    <text x="145" y="297" text-anchor="middle" font-size="13" fill="#1f2328">Trained models (Zenodo)</text>
+  </g>
+  <g>
+    <rect x="310" y="390" width="200" height="44" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="410" y="417" text-anchor="middle" font-size="13" fill="#1f2328">Cross-platform figures</text>
+  </g>
+  <g>
+    <rect x="560" y="270" width="200" height="44" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="660" y="297" text-anchor="middle" font-size="13" fill="#1f2328">Visium HD figures</text>
+  </g>
+
+  <!-- Arrows -->
+  <g fill="none" stroke="#8b949e" stroke-width="1.8">
+    <path d="M160,84 L150,148" marker-end="url(#arrow)"/>
+    <path d="M280,84 L380,268" marker-end="url(#arrow)"/>
+    <path d="M620,84 L630,148" marker-end="url(#arrow)"/>
+    <path d="M230,210 L300,268" marker-end="url(#arrow)"/>
+    <path d="M590,210 L520,268" marker-end="url(#arrow)"/>
+    <path d="M145,210 L145,268" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+    <path d="M680,210 L670,268" marker-end="url(#arrow)"/>
+    <path d="M410,330 L410,388" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Edge labels -->
+  <g font-size="12" fill="#8b949e">
+    <text x="258" y="252" text-anchor="end">segmentations</text>
+    <text x="560" y="252">objects + DE fits</text>
+  </g>
+</svg>

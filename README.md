@@ -114,27 +114,9 @@ Each folder's README describes its own layout in detail.
 
 ## How the workflows fit together
 
-```mermaid
-flowchart TB
-    subgraph inputs["Data"]
-        raw_ist["Xenium / MERSCOPE<br/>S-BSST2361"]
-        raw_hd["Visium HD + snRNA-seq<br/>S-BSST2361, E-MTAB-17245"]
-    end
-
-    cp["cellpose_segmentation_pipeline"]
-    hd["VisiumHD_DE_analysis"]
-    ist["iST_pipeline"]
-
-    raw_ist --> cp
-    raw_ist --> ist
-    cp -->|segmentations| ist
-    cp -.->|models| zen["Zenodo"]
-    raw_hd --> hd
-    hd -->|objects + DE fits| ist
-
-    hd --> f1["Visium HD figures"]
-    ist --> f2["Cross-platform figures"]
-```
+<p align="center">
+  <img src="img/workflow.svg" width="760" alt="How the SpatialBenchHighRes workflows fit together">
+</p>
 
 Run order: `cellpose_segmentation_pipeline` → `VisiumHD_DE_analysis` → `iST_pipeline`.
 
