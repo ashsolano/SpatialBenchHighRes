@@ -107,6 +107,7 @@ myReadVizgen <- function(data.dir, z = 3L,
   if (!requireNamespace("data.table", quietly = TRUE)) {
     stop("Please install 'data.table' for this function")
   }
+  # hdf5r is kept out of renv: if installed, boundaries come from HDF5 instead of cell_boundaries.parquet
   hdf5     <- requireNamespace("hdf5r", quietly = TRUE)
   type     <- match.arg(type,     c("segmentations", "centroids", "boxes"), several.ok = TRUE)
   mol.type <- match.arg(mol.type, c("microns", "pixels"),                   several.ok = TRUE)
