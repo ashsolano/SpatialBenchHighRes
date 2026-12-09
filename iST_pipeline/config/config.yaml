@@ -154,7 +154,7 @@ merscope_prosegv3_cellpose:
 # and pre-computed VisiumHD low-res scale factors (Space Ranger
 # scalefactors_json.json -> tissue_lowres_scalef)
 stalign:
-  python_bin: /home/users/allstaff/solano.a/.virtualenvs/r-reticulate/bin/python
+  python_bin: /vast/projects/SpatialBench/condaenvs/stalign/bin/python
   matched_samples:
     merscope:
       ko167: ko167_batch10
