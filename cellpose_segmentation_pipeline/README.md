@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository contains configuration files, and analysis scripts used to develop and evaluate custom Cellpose segmentation models for MERSCOPE and Xenium spatial transcriptomics datasets. The training data and final trained Cellpose models are on Zenodo [here](10.5281/zenodo.22780380). 
+This repository contains configuration files, and analysis scripts used to develop and evaluate custom Cellpose segmentation models for MERSCOPE and Xenium spatial transcriptomics datasets. The training data and final trained Cellpose models are on Zenodo [here](https://doi.org/10.5281/zenodo.22780380). 
 
 The full Cellpose workflow includes:
 
