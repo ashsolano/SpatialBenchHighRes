@@ -55,7 +55,7 @@ rule fig1:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --input_rds     {input.metrics}    \
             --gene_lists    {input.gene_lists} \
             --scrna_cor_rds {input.avg_expr}   \
@@ -122,7 +122,7 @@ rule fig2_qc:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --config    {input.config} \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
@@ -170,7 +170,7 @@ rule fig2_background:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --qc_backgrounds_dir {params.qc_backgrounds_dir} \
             --probe_rank_dir     {params.probe_rank_dir}      \
             --out_dir            {params.out_dir}             \
@@ -214,7 +214,7 @@ rule fig2_gene_comparison:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --input_dir    {params.input_dir}    \
             --var_part_dir {params.var_part_dir} \
             --out_dir      {params.out_dir}      \
@@ -265,7 +265,7 @@ rule fig3:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig3_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
@@ -338,7 +338,7 @@ rule fig4:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --de_dir    {params.de_dir}    \
@@ -392,7 +392,7 @@ rule fig5:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig5_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --gc_dir    {params.gc_dir}    \

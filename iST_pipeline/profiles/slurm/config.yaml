@@ -1,6 +1,5 @@
 # Snakemake profile for WEHI Milton HPC
-# Uses snakemake-executor-plugin-slurm (Snakemake 9.19.0+)
-# Conda environment: source activate snakemake-slurm (or equivalent)
+# Uses snakemake-executor-plugin-slurm (Snakemake 9.8.0; see envs/snakemake.yml)
 #
 # Before first run, create the log directories:
 #   mkdir -p logs/slurm benchmarks/01_preprocessing

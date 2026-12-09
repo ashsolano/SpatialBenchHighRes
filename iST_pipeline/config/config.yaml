@@ -154,6 +154,7 @@ merscope_prosegv3_cellpose:
 # and pre-computed VisiumHD low-res scale factors (Space Ranger
 # scalefactors_json.json -> tissue_lowres_scalef)
 stalign:
+  # Python of the conda env built from envs/stalign.yml: <prefix>/bin/python
   python_bin: /vast/projects/SpatialBench/condaenvs/stalign/bin/python
   matched_samples:
     merscope:

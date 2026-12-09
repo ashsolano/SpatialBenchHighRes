@@ -207,7 +207,7 @@ rule spatial_preprocess_sample:
         "hdf5/1.12.3",
         "proj/9.4.0",
         "gdal/3.9.0", 
-        "ImageMagick/7.1.2-18"
+        "ImageMagick/7.1.1"
         
     resources:
         mem_mb        = 200000,
@@ -216,7 +216,7 @@ rule spatial_preprocess_sample:
         partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/preprocess_sample.R \
+        Rscript --no-save --no-restore --verbose 02_spatial_analysis/R/preprocess_sample.R \
             --input_rds      {input.rds}           \
             --sample_name    {wildcards.sample}     \
             --platform       {params.platform}      \
@@ -311,7 +311,7 @@ rule spatial_merge_samples:
         partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/merge_samples.R \
+        Rscript --no-save --no-restore --verbose 02_spatial_analysis/R/merge_samples.R \
             --input_dir {params.input_dir} \
             --method    {wildcards.method} \
             --out_file  {output.rds}       \
@@ -353,7 +353,7 @@ rule spatial_embed_harmony:
         "hdf5/1.12.3",
         "proj/9.4.0",
         "gdal/3.9.0",
-        "ImageMagick/7.1.2-18"
+        "ImageMagick/7.1.1"
     resources:
         mem_mb        = 300000,
         cpus_per_task = 16,
@@ -361,7 +361,7 @@ rule spatial_embed_harmony:
         partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/embed_harmony.R \
+        Rscript --no-save --no-restore --verbose 02_spatial_analysis/R/embed_harmony.R \
             --input_rds  {input.rds}          \
             --method     {wildcards.method}   \
             --npcs       {params.npcs}        \
@@ -418,7 +418,7 @@ rule spatial_annotate:
         partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/annotate_clusters.R \
+        Rscript --no-save --no-restore --verbose 02_spatial_analysis/R/annotate_clusters.R \
             --input_rds   {input.rds}              \
             --method      {wildcards.method}       \
             --annotations '{params.annotations}'   \
@@ -462,7 +462,7 @@ rule spatial_subcluster_gc:
         "hdf5/1.12.3",
         "proj/9.4.0",
         "gdal/3.9.0",
-        "ImageMagick/7.1.2-18"
+        "ImageMagick/7.1.1"
     resources:
         mem_mb        = 200000,
         cpus_per_task = 16,
@@ -470,7 +470,7 @@ rule spatial_subcluster_gc:
         partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/subcluster_gc.R \
+        Rscript --no-save --no-restore --verbose 02_spatial_analysis/R/subcluster_gc.R \
             --input_rds  {input.rds}          \
             --method     {wildcards.method}   \
             --dims       {params.dims}        \
@@ -531,7 +531,7 @@ rule spatial_merge_gc_zones:
         partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 02_spatial_analysis/R/merge_gc_zones.R \
+        Rscript --no-save --no-restore --verbose 02_spatial_analysis/R/merge_gc_zones.R \
             --input_annotated {input.annotated}      \
             --input_gc        {input.gc_subset}      \
             --method          {wildcards.method}     \
@@ -606,7 +606,7 @@ rule spatial_de_pseudobulk:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/pseudobulk_de_{wildcards.method}_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs}    \
             --method  {wildcards.method}  \
             --out_dir {params.out_dir}    \

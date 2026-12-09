@@ -80,7 +80,7 @@ rule fig1ext_scrna_correlation:
         slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --in_file {input.corr_by_ref} \
             --out_dir {params.out_dir}    \
             > {log} 2>&1
@@ -122,7 +122,7 @@ rule fig2ext_background_persample:
         slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --qc_backgrounds_dir {params.qc_backgrounds_dir} \
             --config             {input.config}               \
             --out_dir            {params.out_dir}             \
@@ -170,7 +170,7 @@ rule fig2ext_probe_rank_persample:
         slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --probe_rank_dir     {params.probe_rank_dir}     \
             --qc_backgrounds_dir {params.qc_backgrounds_dir} \
             --config             {input.config}               \
@@ -212,7 +212,7 @@ rule fig2ext_qc_violins:
         slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --metadata {input.metadata} \
             --config   {input.config}   \
             --out_dir  {params.out_dir} \
@@ -256,7 +256,7 @@ rule fig2ext_qc_spatial:
         slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --bins       {input.bins}       \
             --config     {input.config}     \
             --qc_spatial {input.qc_spatial} \
@@ -313,7 +313,7 @@ rule fig3ext_segmentation_depth:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig3ext_segmentation_depth_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --depth_dir {params.depth_dir} \
             --out_dir   {params.out_dir}   \
@@ -357,7 +357,7 @@ rule fig4ext_de_logfc_concordance:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_logfc_concordance_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --de_dir  {params.de_dir}  \
             --out_dir {params.out_dir} \
@@ -404,7 +404,7 @@ rule fig4ext_de_volcano:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_volcano_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --de_dir  {params.de_dir}  \
             --out_dir {params.out_dir} \
@@ -457,7 +457,7 @@ rule fig4ext_de_ctrl_contrasts:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_ctrl_contrasts_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --de_dir  {params.de_dir}  \
             --out_dir {params.out_dir} \
@@ -507,7 +507,7 @@ rule fig4ext_de_roast:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_roast_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --de_dir  {params.de_dir}  \
             --out_dir {params.out_dir} \
@@ -561,7 +561,7 @@ rule fig4ext_de_bins:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_de_bins_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --de_dir  {params.de_dir}  \
             --out_dir {params.out_dir} \
@@ -609,7 +609,7 @@ rule fig4ext_cell_type_markers:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_cell_type_markers_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
@@ -660,7 +660,7 @@ rule fig4ext_cell_type_maps_all:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_cell_type_maps_all_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --cte_dir {params.cte_dir} \
             --out_dir {params.out_dir} \
@@ -711,7 +711,7 @@ rule fig4ext_fcer2a_maps:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig4ext_fcer2a_maps_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}  \
             --cte_dir  {params.cte_dir}  \
             --expr_dir {params.expr_dir} \
@@ -761,7 +761,7 @@ rule fig5ext_gc_quantification:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig5ext_gc_quantification_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --gc_dir  {params.gc_dir}  \
             --out_dir {params.out_dir} \
@@ -821,7 +821,7 @@ rule fig5ext_gc_zonation:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig5ext_gc_zonation_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}  \
             --zone_dir {params.zone_dir} \
             --cte_dir  {params.cte_dir}  \
@@ -881,7 +881,7 @@ rule fig5ext_gc_gallery:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/fig5ext_gc_gallery_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}  \
             --zone_dir {params.zone_dir} \
             --cte_dir  {params.cte_dir}  \

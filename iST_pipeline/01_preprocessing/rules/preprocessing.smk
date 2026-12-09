@@ -32,7 +32,7 @@ rule create_seurat_binned_xenium:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_binned_xenium.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_binned_xenium.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --resolution  {wildcards.resolution} \
@@ -72,7 +72,7 @@ rule create_seurat_binned_merscope:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_binned_merscope.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_binned_merscope.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --resolution  {wildcards.resolution} \
@@ -121,7 +121,7 @@ rule filter_binned_xenium:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/filter_binned.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/filter_binned.R \
             --input_rds {input.rds} \
             --out_rds   {output.rds} \
             --assay     {params.assay} \
@@ -175,7 +175,7 @@ rule filter_binned_merscope:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/filter_binned.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/filter_binned.R \
             --input_rds {input.rds} \
             --out_rds   {output.rds} \
             --assay     {params.assay} \
@@ -210,7 +210,7 @@ rule combine_filter_qc_xenium:
     benchmark:
         "benchmarks/01_preprocessing/xenium_{resolution}um_filtered/combine_filter_qc.txt"
     envmodules:
-        "ImageMagick/7.1.2-18"
+        "ImageMagick/7.1.1"
     resources:
         mem_mb        = 4000,
         cpus_per_task = 1,
@@ -246,7 +246,7 @@ rule combine_filter_qc_merscope:
     benchmark:
         "benchmarks/01_preprocessing/merscope_{resolution}um_filtered/combine_filter_qc.txt"
     envmodules:
-        "ImageMagick/7.1.2-18"
+        "ImageMagick/7.1.1"
     resources:
         mem_mb        = 4000,
         cpus_per_task = 1,
@@ -284,6 +284,8 @@ rule align_binned_xenium:
         "benchmarks/01_preprocessing/xenium_{resolution}um_aligned/{sample}.txt"
     params:
         animal_id = lambda wc: wc.sample.split("_batch")[0]
+    envmodules:
+        "R/4.4.1"
     resources:
         mem_mb        = 40000,
         runtime       = 30,
@@ -291,7 +293,7 @@ rule align_binned_xenium:
         gres          = "gpu:A30:1"
     shell:
         """
-        module load R/4.4.1 && Rscript --vanilla 01_preprocessing/R/align_binned.R \
+        Rscript --no-save --no-restore 01_preprocessing/R/align_binned.R \
             --input_rds  {input.rds} \
             --platform   xenium \
             --sample     {params.animal_id} \
@@ -327,6 +329,8 @@ rule align_binned_merscope:
         "benchmarks/01_preprocessing/merscope_{resolution}um_aligned/{sample}.txt"
     params:
         animal_id = lambda wc: wc.sample.split("_batch")[0]
+    envmodules:
+        "R/4.4.1"
     resources:
         mem_mb        = 40000,
         runtime       = 30,
@@ -334,7 +338,7 @@ rule align_binned_merscope:
         gres          = "gpu:A30:1"
     shell:
         """
-        module load R/4.4.1 && Rscript --vanilla 01_preprocessing/R/align_binned.R \
+        Rscript --no-save --no-restore 01_preprocessing/R/align_binned.R \
             --input_rds  {input.rds} \
             --platform   merscope \
             --sample     {params.animal_id} \
@@ -392,7 +396,7 @@ rule create_seurat_segmented_xenium:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_segmented_xenium.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_segmented_xenium.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --method      {wildcards.method} \
@@ -448,7 +452,7 @@ rule create_seurat_segmented_merscope:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_segmented_merscope.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_segmented_merscope.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --method      {wildcards.method} \
@@ -502,7 +506,7 @@ rule create_seurat_segmented_proseg:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_segmented_proseg.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_segmented_proseg.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --assay       {params.assay} \
@@ -557,7 +561,7 @@ rule create_seurat_segmented_prosegv3_default:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_segmented_proseg.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_segmented_proseg.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --assay       {params.assay} \
@@ -613,7 +617,7 @@ rule create_seurat_segmented_prosegv3_cellpose:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 01_preprocessing/R/create_seurat_segmented_proseg.R \
+        Rscript --no-save --no-restore --verbose 01_preprocessing/R/create_seurat_segmented_proseg.R \
             --data_dir    {input.data_dir} \
             --sample_name {wildcards.sample} \
             --assay       {params.assay} \
@@ -669,13 +673,15 @@ rule compute_roi_box:
         "logs/01_preprocessing/roi_boxes/{sample}.log"
     benchmark:
         "benchmarks/01_preprocessing/roi_boxes/{sample}.txt"
+    envmodules:
+        "R/4.4.1"
     resources:
         mem_mb  = 16000,
         runtime = 15,
         slurm_partition = "regular"
     shell:
         """
-        module load R/4.4.1 && Rscript --vanilla 01_preprocessing/R/compute_roi_box.R \
+        Rscript --no-save --no-restore 01_preprocessing/R/compute_roi_box.R \
             --sample   {wildcards.sample} \
             --config   config/config.yaml \
             --out_rds  {output.rds} \
@@ -708,13 +714,15 @@ rule extract_roi_visium:
         "logs/01_preprocessing/visium_8um_roi/{visium_sample}.log"
     benchmark:
         "benchmarks/01_preprocessing/visium_8um_roi/{visium_sample}.txt"
+    envmodules:
+        "R/4.4.1"
     resources:
         mem_mb  = 40000,
         runtime = 30,
         slurm_partition = "regular"
     shell:
         """
-        module load R/4.4.1 && Rscript --vanilla 01_preprocessing/R/extract_roi.R \
+        Rscript --no-save --no-restore 01_preprocessing/R/extract_roi.R \
             --input_rds   {input.rds} \
             --platform    visium \
             --roi_box_rds {input.roi_box_rds} \
@@ -744,13 +752,15 @@ rule extract_roi_merscope:
         "logs/01_preprocessing/merscope_8um_roi/{sample}.log"
     benchmark:
         "benchmarks/01_preprocessing/merscope_8um_roi/{sample}.txt"
+    envmodules:
+        "R/4.4.1"
     resources:
         mem_mb  = 40000,
         runtime = 30,
         slurm_partition = "regular"
     shell:
         """
-        module load R/4.4.1 && Rscript --vanilla 01_preprocessing/R/extract_roi.R \
+        Rscript --no-save --no-restore 01_preprocessing/R/extract_roi.R \
             --input_rds   {input.rds} \
             --platform    merscope \
             --roi_box_rds {input.roi_box_rds} \
@@ -780,13 +790,15 @@ rule extract_roi_xenium:
         "logs/01_preprocessing/xenium_8um_roi/{sample}.log"
     benchmark:
         "benchmarks/01_preprocessing/xenium_8um_roi/{sample}.txt"
+    envmodules:
+        "R/4.4.1"
     resources:
         mem_mb  = 40000,
         runtime = 30,
         slurm_partition = "regular"
     shell:
         """
-        module load R/4.4.1 && Rscript --vanilla 01_preprocessing/R/extract_roi.R \
+        Rscript --no-save --no-restore 01_preprocessing/R/extract_roi.R \
             --input_rds   {input.rds} \
             --platform    xenium \
             --roi_box_rds {input.roi_box_rds} \

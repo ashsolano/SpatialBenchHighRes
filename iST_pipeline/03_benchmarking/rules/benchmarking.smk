@@ -125,7 +125,7 @@ rule dataset_summary:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/dataset_summary.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/dataset_summary.R \
             --config  config/config.yaml \
             --out_dir {params.out_dir}   \
             > {log} 2>&1
@@ -176,7 +176,7 @@ rule scrna_correlation:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --config     config/config.yaml  \
             --gene_lists {input.gene_lists}  \
             --out_dir    {params.out_dir}    \
@@ -227,7 +227,7 @@ rule qc_metrics:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/qc_metrics.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/qc_metrics.R \
             --config     config/config.yaml \
             --out_dir    {params.out_dir}   \
             --gene_lists {input.gene_lists} \
@@ -279,7 +279,7 @@ rule qc_metrics_roi:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/qc_metrics_roi.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/qc_metrics_roi.R \
             --config     config/config.yaml \
             --out_dir    {params.out_dir}   \
             --gene_lists {input.gene_lists} \
@@ -342,7 +342,7 @@ rule qc_spatial:
         slurm_partition = "regular"
     shell:
         """
-        Rscript --vanilla --verbose {input.script} \
+        Rscript --no-save --no-restore --verbose {input.script} \
             --config     {input.config}     \
             --qc_spatial {input.qc_spatial} \
             --metadata   {input.metadata}   \
@@ -359,8 +359,7 @@ rule qc_spatial:
 # target features, filtered 8µm. Samples exclude
 # config["qc_backgrounds"]["exclude_samples"] (MERSCOPE Batch22 samples have
 # no blank-probe signal).
-# R 4.5.1 because SEraster 0.99.5 requires R >= 4.5; sf and magick need the
-# geos/proj/gdal and ImageMagick modules.
+# sf and magick need the geos/proj/gdal and ImageMagick modules.
 
 rule moransi:
     wildcard_constraints:
@@ -380,11 +379,11 @@ rule moransi:
     params:
         resolution = 100
     envmodules:
-        "R/4.5.1",
+        "R/4.4.1",
         "geos/3.12.1",
         "proj/9.4.0",
         "gdal/3.9.0",
-        "ImageMagick/7.1.2-18"
+        "ImageMagick/7.1.1"
     resources:
         mem_mb        = 64000,
         cpus_per_task = 2,
@@ -392,7 +391,7 @@ rule moransi:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/moransi.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/moransi.R \
             --config     config/config.yaml \
             --platform   {wildcards.platform} \
             --resolution {params.resolution} \
@@ -443,7 +442,7 @@ rule qc_backgrounds:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/qc_backgrounds.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/qc_backgrounds.R \
             --config      config/config.yaml   \
             --out_dir     {params.out_dir}     \
             --moransi_mer {input.moransi_mer}  \
@@ -492,7 +491,7 @@ rule probe_rank:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/probe_rank.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/probe_rank.R \
             --config       config/config.yaml      \
             --out_dir      {params.out_dir}        \
             > {log} 2>&1
@@ -553,7 +552,7 @@ rule gene_comparison:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/gene_comparison.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/gene_comparison.R \
             --config  config/config.yaml \
             --out_dir {params.out_dir}   \
             > {log} 2>&1
@@ -587,7 +586,7 @@ rule variance_partition:
         slurm_partition     = "regular"
     shell:
         """
-        Rscript --vanilla --verbose 03_benchmarking/R/variance_partition.R \
+        Rscript --no-save --no-restore --verbose 03_benchmarking/R/variance_partition.R \
             --dge     {input.dge}      \
             --out_dir {params.out_dir} \
             > {log} 2>&1
@@ -647,7 +646,7 @@ rule segmentation_quality:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/{wildcards.platform}_{wildcards.method}_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --method   {wildcards.method}   \
@@ -704,7 +703,7 @@ rule segmentation_depth_curves:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/{wildcards.platform}_{wildcards.method}_curves_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --method   {wildcards.method}   \
@@ -749,7 +748,7 @@ rule segmentation_depth_matched:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/{wildcards.platform}_{wildcards.method}_matched_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}     \
             --platform  {wildcards.platform} \
             --method    {wildcards.method}   \
@@ -790,7 +789,7 @@ rule segmentation_depth_targets:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/targets_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --depth_dir {params.depth_dir} \
             --out_dir   {params.depth_dir} \
@@ -883,7 +882,7 @@ rule cell_type_embedding:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/{wildcards.platform}_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --out_dir  {params.out_dir}     \
@@ -932,7 +931,7 @@ rule spatial_gene_expression:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/{wildcards.platform}_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --out_dir  {params.out_dir}     \
@@ -984,7 +983,7 @@ rule gc_quantification:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/gc_quantification_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config    {params.configs}   \
             --input_dir {params.input_dir} \
             --out_dir   {params.out_dir}   \
@@ -1031,7 +1030,7 @@ rule gc_zone_recovery:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/{wildcards.platform}_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config   {params.configs}     \
             --platform {wildcards.platform} \
             --out_dir  {params.out_dir}     \
@@ -1109,7 +1108,7 @@ rule de_concordance:
         mkdir -p {params.script_dir}
         script_copy={params.script_dir}/de_concordance_${{SLURM_JOB_ID:-local}}.R
         cp {input.script} $script_copy
-        Rscript --vanilla --verbose $script_copy \
+        Rscript --no-save --no-restore --verbose $script_copy \
             --config  {params.configs} \
             --out_dir {params.out_dir} \
             > {log} 2>&1

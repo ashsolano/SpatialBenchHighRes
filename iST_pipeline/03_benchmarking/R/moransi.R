@@ -8,8 +8,7 @@
 # Outputs:  --out_rds, e.g. results/03_benchmarking/moransi/{platform}_moransi.rds
 #               (feature, observed, expected, sd, p.adj, type, sample)
 #
-# NOTE: requires R >= 4.5 (SEraster 0.99.5); run with the R/4.5.1 module plus
-#       geos/proj/gdal (sf) and ImageMagick (magick, via SpatialExperiment).
+# NOTE: needs the geos/proj/gdal (sf) and ImageMagick (magick, via SpatialExperiment) modules.
 
 suppressPackageStartupMessages({
   library(Seurat)
