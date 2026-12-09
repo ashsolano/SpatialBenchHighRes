@@ -18,6 +18,8 @@ This folder covers:
 The Visium HD differential expression analysis is in
 [`../VisiumHD_DE_analysis`](../VisiumHD_DE_analysis).
 
+[`FIGURES.md`](FIGURES.md) lists every figure and table output and the target that makes it.
+
 ## Data
 
 Raw data: BioStudies [S-BSST2361](https://doi.org/10.6019/S-BSST2361).
