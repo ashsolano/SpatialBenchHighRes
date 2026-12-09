@@ -1,125 +1,142 @@
-# SpatialBench - Imaging Spatial Transcriptomics Pipeline
+# Imaging spatial transcriptomics benchmarking of *Tbx21* conditional knockout mouse spleen
 
-## About the Snakemake workflow
+Analysis code for the MERSCOPE and Xenium data, and the cross-platform comparisons with
+Visium HD, in:
 
-This project uses [Snakemake](https://snakemake.readthedocs.io/) to manage a
-multi-stage spatial transcriptomics analysis pipeline that tracks dependencies
-between rules automatically, caches every result as an `.rds` binary under
-`results/`, and dispatches heavy jobs to the HPC via SLURM.  Only rules whose
-inputs have changed are re-run, so a partially complete run can always be
-resumed.
+> Solano, Yip, Wang, Amann-Zalcenstein *et al.* *SpatialBenchHighRes*: Comparative
+> cross-platform benchmarking of high-resolution spatial transcriptomics using matched mouse
+> lymphoid tissue.
 
-All parameters (sample paths, QC thresholds, BANKSY settings, DE contrasts)
-are controlled through `config/config.yaml`.
+This folder covers:
+- Seurat object creation for every segmentation method and for 8 / 16 µm bins
+- STalign registration of matched sections and a shared region of interest (ROI)
+- BANKSY / Harmony embedding, cell type annotation and germinal centre (GC) subclustering
+- pseudo-bulk differential expression (KO vs WT, KO vs CTRL, WT vs CTRL)
+- cross-platform benchmarking (QC, background, segmentation, DE and GC metrics)
+- the manuscript and extended figures
 
-### Quickstart
+The Visium HD differential expression analysis is in
+[`../VisiumHD_DE_analysis`](../VisiumHD_DE_analysis).
 
-```bash
-# Dry-run to see what would be executed
-snakemake -n
+## Data
 
-# Run (or resume) the default target: all_bin + all_cell
-snakemake --profile profiles/slurm
+Raw data: BioStudies [S-BSST2361](https://doi.org/10.6019/S-BSST2361).
 
-# All binned objects (both platforms, 8 and 16 µm)
-snakemake all_bin --profile profiles/slurm
+Nine mouse spleens (WT 709, 710, 713; floxed control 172, 173, 174; *Tbx21* KO 166, 167, 168)
+were profiled on MERSCOPE and Xenium. **Xenium default** (batch24 + batch27) is used for
+expression analysis and DE. **Xenium batch34** (5 samples, no KO) is used for segmentation
+benchmarking only.
 
-# All cell-segmented objects (default, Cellpose, Proseg, Proseg v3
-# default and Cellpose; both platforms)
-snakemake all_cell --profile profiles/slurm
+| Platform | Segmentation methods |
+|---|---|
+| Xenium | Default (Xenium Ranger v2), Cellpose, Proseg, Proseg v3 (default and Cellpose), bins (8 µm, 16 µm) |
+| MERSCOPE | Default (Vizgen), Cellpose, Proseg, Proseg v3 (default and Cellpose), bins (8 µm, 16 µm) |
 
-# Run a single preprocessing target
-snakemake xenium_default --profile profiles/slurm
-snakemake merscope_cellpose --profile profiles/slurm
+All input paths are in [`config/config.yaml`](config/config.yaml); the scripts contain none.
+After download, edit these keys:
 
-# Run all seven spatial analysis methods
-snakemake spatial_analysis --profile profiles/slurm
+| Key | Content |
+|---|---|
+| `xenium`, `merscope` | Platform output directory per sample (Xenium: including `/outs`) |
+| `xenium_cellpose`, `merscope_cellpose` | Cellpose segmentation per sample |
+| `xenium_proseg`, `merscope_proseg` | Proseg and Proseg v3 segmentation per sample |
+| `visiumhd` | Visium HD Seurat objects |
+| `scrna` | Flex snRNA-seq reference (`scFlex_seu.rds`) |
+| `segmentation_comp`, `cell_type_embedding`, `de_concordance` | Visium HD objects and fits from `VisiumHD_DE_analysis` |
+| `stalign.python_bin` | Python of the STalign environment (see below) |
 
-# Run annotation for one method (after filling in config["annotations"])
-snakemake spatial_annotate_merscope_default --profile profiles/slurm
+Outputs go under `output_dir` (default `results/`).
 
-# Override bin resolution
-snakemake xenium_binning --config bin_resolutions=[8] --profile profiles/slurm
+## Running the pipeline
+
+The pipeline uses [Snakemake](https://snakemake.readthedocs.io/).
+
+### Environment
+
+**R:** R 4.4.1 and Bioconductor 3.19, with package versions pinned by
+[`renv`](https://rstudio.github.io/renv/). Load the HPC modules below, then in this folder:
+
+```r
+renv::restore()
 ```
 
----
+**Python:** two conda environments, one for Snakemake and one for STalign:
 
-## Platforms and segmentation methods
+```bash
+conda env create -p <prefix>/snakemake -f envs/snakemake.yml
+conda env create -p <prefix>/stalign   -f envs/stalign.yml
+```
 
-| Platform  | Segmentation methods                                                |
-|-----------|---------------------------------------------------------------------|
-| Xenium    | Default (XeniumRanger v2), Cellpose, Proseg, Binning (8 µm, 16 µm) |
-| MERSCOPE  | Default (Vizgen), Cellpose, Proseg, Binning (8 µm, 16 µm)          |
+Then set `stalign.python_bin` in `config/config.yaml` to `<prefix>/stalign/bin/python`.
 
-The Xenium cohort is split into two batches. **Xenium default** (9 samples,
-batch24 + batch27) is used for expression analysis and pseudobulk DE.
-**Xenium batch34** (5 samples) is used for cross-segmentation benchmarking
-only — it contains no KO samples, so DE is not run.
+**HPC modules** (not installed by `renv`): `R/4.4.1`, `geos/3.12.1`, `proj/9.4.0`,
+`gdal/3.9.0`, `ImageMagick/7.1.1`. Load them before `renv::restore()`, or `sf` and
+`magick` fail to install.
 
----
+Where to find the details:
 
-## Input data
+| File | Contents |
+|---|---|
+| `renv.lock` | Every R package version, with GitHub packages pinned to commits |
+| `renv/settings.json` | `hdf5r` is excluded on purpose: if installed, it changes how MERSCOPE boundaries are read (`utils/segmentation_utils.R`) |
+| `envs/*.yml` | Python package versions, with STalign pinned to v1.0.1 |
+| `*/rules/*.smk` | The modules each rule loads (`envmodules:`) |
 
-Nine fresh-frozen mouse spleen samples captured on both platforms:
+### Run
 
-| Sample ID | Genotype    |
-|-----------|-------------|
-| wt709     | Wild-type   |
-| wt710     | Wild-type   |
-| wt713     | Wild-type   |
-| ctrl172   | Control     |
-| ctrl173   | Control     |
-| ctrl174   | Control     |
-| ko166     | *Tbx21* KO  |
-| ko167     | *Tbx21* KO  |
-| ko168     | *Tbx21* KO  |
+On a SLURM cluster, with the Snakemake environment active, from this folder:
 
-Raw data live under `/vast/projects/SpatialBench/data/` and are not tracked by
-Git. Paths to each sample directory are defined per-method in
-`config/config.yaml`.
+```bash
+snakemake -n --profile profiles/slurm      # dry run
+snakemake --profile profiles/slurm         # run or resume the default target
+```
 
----
+[`profiles/slurm/config.yaml`](profiles/slurm/config.yaml) holds all SLURM settings and loads
+each rule's modules (`software-deployment-method: env-modules`). Resources per rule are set in
+the `.smk` files.
 
-## Analysis pipeline
+Without SLURM, load the modules above (or add `--sdm env-modules`) and drop the profile:
+
+```bash
+snakemake --cores 8 --rerun-triggers input mtime params
+```
+
+`--rerun-triggers` matches the profile, so editing a rule's shell command or modules doesn't
+rerun finished jobs. Some rules need up to 400 GB of memory (see `resources:` in the rules).
+
+Named targets include `all_bin`, `all_cell`, `xenium_default`, `merscope_cellpose`,
+`spatial_analysis`, `spatial_de_all` and per-method variants such as
+`spatial_de_merscope_default`.
+
+## Analysis
 
 ### 01 — Preprocessing
 
-One Seurat object is built per sample per method from raw platform output.
-Named targets: `xenium_default`, `xenium_cellpose`, `xenium_proseg`,
-`xenium_binning`, `merscope_default`, `merscope_cellpose`, `merscope_proseg`,
-`merscope_binning`.
+One Seurat object per sample and method from raw platform output, plus 8 and 16 µm bins.
+Matched MERSCOPE and Xenium sections are registered to Visium HD with STalign, and a shared
+ROI is extracted from each.
 
 ### 02 — Spatial analysis
 
-Seven method-cohorts (e.g. `xenium_default`, `merscope_cellpose`) are
-processed through the same analysis chain. Per-sample objects are QC-filtered
-and LogNormalised, then merged and jointly embedded using
-[BANKSY](https://github.com/prabhakarlab/Banksy) (spatial neighbourhood
-augmentation) and Harmony batch correction. Leiden clusters are annotated
-with cell type labels defined in `config["annotations"]`. GC B cells are
-re-embedded at higher resolution to resolve Dark Zone and Light Zone
-subpopulations, with zone assignments stored in `config["gc_zones"]`. Finally,
-limma-voom pseudobulk DE (WT, KO and CTRL animals fitted together; KO vs WT,
-KO vs CTRL and WT vs CTRL contrasts) is run per cell type on the four
-cell-segmented methods that include KO samples and on the 8 µm binned MERSCOPE
-and Xenium data (`xenium_binned`, `merscope_binned`).
+Seven method cohorts (e.g. `xenium_default`, `merscope_cellpose`) go through the same chain.
+Per-sample objects are QC-filtered and log-normalised, merged, and embedded with
+[BANKSY](https://github.com/prabhakarlab/Banksy) and Harmony. Leiden clusters are labelled
+from `config["annotations"]`. GC B cells are re-embedded to resolve dark zone (DZ) and light
+zone (LZ) subpopulations (`config["gc_zones"]`).
 
-
-Named targets follow the pattern:
-`spatial_analysis`, `spatial_annotate_all`, `spatial_subcluster_gc_all`,
-`spatial_merge_gc_zones_all`, `spatial_de_all` — or per-method variants such
-as `spatial_de_merscope_default`.
+Pseudo-bulk DE (`pseudobulk_de.R`) sums counts per cell type and animal and fits limma-voom
+with `~ 0 + condition` (WT, KO and CTRL animals together). The contrasts, conditions, minimum
+replicates and voom span are read from `config["pseudobulk_de"]`. It runs on the four
+cell-segmented methods with KO samples and on the 8 µm MERSCOPE and Xenium bins.
 
 ### 03 — Benchmarking
-
-Computes and compares metrics across segmentation methods and platforms,
-feeding data into the manuscript figure scripts.
 
 | Script | Description |
 |---|---|
 | `dataset_summary.R` | Dataset-level summary (bins, transcripts, sparsity) across VisiumHD, MERSCOPE, Xenium |
 | `qc_metrics.R` | Per-bin nCount/nFeature for all platforms and resolutions; FLEX vs scRNA-seq intersect |
 | `qc_backgrounds.R` | Background vs target counts, FDR, and Moran's I for MERSCOPE and Xenium |
+| `moransi.R` | Moran's I of background vs target features on SEraster hexagonal pixels (MERINGUE) |
 | `probe_rank.R` | Per-probe rank tables and background-overlap gene lists for MERSCOPE and Xenium |
 | `gene_comparison.R` | Pseudobulk count matrices across platforms for gene-comparison panels |
 | `scrna_correlation.R` | Pseudobulk correlations between 10X FLEX scRNA-seq and each ST platform |
@@ -134,8 +151,6 @@ feeding data into the manuscript figure scripts.
 
 ### 04 — Manuscript figures
 
-Assembles publication-ready figures (1–5) from benchmarking outputs.
-
 | Script | Description |
 |---|---|
 | `fig1.R` | Figure 1: cross-platform dataset summary (bar charts, Venn, scRNA-seq correlation) |
@@ -146,85 +161,25 @@ Assembles publication-ready figures (1–5) from benchmarking outputs.
 | `fig4.R` | Figure 4: cell type UMAPs, average silhouette width, cell type spatial maps, cell type proportions, GC B cell proportion, *Tbx21* spatial maps, *Tbx21*+ unit proportion, cell type composition of *Tbx21*+ units, and pseudobulk DE (volcano, Tbet gene effect sizes and TREAT, KO vs WT log2 FC concordance between platforms) |
 | `fig5.R` | Figure 5: GC zonation maps (cell types with dark and light zones, *Bcl6*, *Aicda*, *Cd83*; whole tissue and ROI) and their legends; GC density and GC diameter, KO vs WT |
 
----
+Extended figure scripts are in `04_manuscript/R/extended/` (`fig{N}ext_{topic}.R`, outputs in
+`extended_figures/fig{N}ext_{topic}/`).
 
-## Repository layout
+## Folder layout
 
 ```
-Snakefile                        Pipeline entry point — rule all and named sub-targets
+Snakefile             Pipeline entry point: rule all and named targets
 config/
-  config.yaml                    Sample paths, QC thresholds, BANKSY/Harmony/DE parameters
-profiles/
-  slurm/                         Snakemake SLURM profile
-01_preprocessing/
-  R/                             Per-platform and per-method Seurat object creation scripts
-  rules/
-    preprocessing.smk            Snakemake rules for all preprocessing targets
-02_spatial_analysis/
-  R/
-    preprocess_sample.R          QC, normalisation and BANKSY
-    merge_samples.R              Combine per-sample objects into one cohort object
-    embed_harmony.R              BANKSY embedding + Harmony batch correction
-    annotate_clusters.R          Assign cell type labels from config["annotations"]
-    subcluster_gc.R              GC B cell re-embedding and subclustering
-    merge_gc_zones.R             Add DZ/LZ zone labels into the full object
-    pseudobulk_de.R              limma-voom pseudobulk DE per cell type (KO, WT, CTRL contrasts)
-  rules/
-    spatial_analysis.smk         Snakemake rules for all spatial analysis targets
-03_benchmarking/
-  R/
-    dataset_summary.R            Dataset-level summary metrics across platforms
-    qc_metrics.R                 Per-bin QC metadata for all platforms and resolutions
-    qc_backgrounds.R             Background vs target counts, FDR, and Moran's I
-    probe_rank.R                 Per-probe rank tables and background-overlap gene lists
-    gene_comparison.R            Pseudobulk count matrices for cross-platform gene comparison
-    scrna_correlation.R          scRNA-seq vs ST pseudobulk correlation
-    segmentation_quality.R       Segmentation metrics, UMAP, composition, MECR, purity
-    cell_composition.R           Cell type proportions across platforms
-    de_concordance.R             Cross-platform DE tables, TREAT, log2 FC concordance and Tbet signature
-    gc_zone_recovery.R           GC B subclustering at matched k and DZ / LZ zone calls
-    cell_type_embedding.R        Cell type UMAP, ASW, composition, spatial coordinates and gene expression
-    spatial_gene_expression.R    Per-unit expression of selected genes for spatial maps
-    gc_quantification.R          GC segmentation, density, diameter, sensitivity and Welch tests
-    utils/
-      cell_objects.R             Shared readers for annotated cell objects (incl. gene counts)
-  rules/
-    benchmarking.smk             Snakemake rules for benchmarking targets
-04_manuscript/
-  R/
-    fig1.R                       Figure 1: cross-platform dataset summary
-    fig2_qc.R                    Figure 2: platform QC panels
-    fig2_background.R            Figure 2: background and probe quality panels
-    fig2_gene_comparison.R       Figure 2: gene comparison panels
-    fig3.R                       Figure 3: segmentation quality comparison
-    fig4.R                       Figure 4: cell type embedding, spatial maps, composition, Tbx21 and DE
-    fig5.R                       Figure 5: GC zonation maps, GC density and diameter
-    extended/
-      fig1ext_scrna_correlation.R      Fig 1 extended: scRNA-seq correlation, two references
-      fig2ext_background_persample.R   Fig 2 extended: background counts and Moran's I per sample
-      fig2ext_probe_rank_persample.R   Fig 2 extended: probe rank curves per sample
-      fig2ext_qc_violins.R             Fig 2 extended: QC violins
-      fig2ext_qc_spatial.R             Fig 2 extended: QC spatial maps
-      fig4ext_de_logfc_concordance.R   Fig 4 extended: KO vs WT log2 FC per platform pair
-      fig4ext_de_volcano.R             Fig 4 extended: KO vs WT volcanoes, all cell types, MERSCOPE and Xenium
-      fig4ext_de_ctrl_contrasts.R      Fig 4 extended: floxed-control contrasts, Tbet signature, effect sizes, TREAT
-      fig4ext_de_roast.R               Fig 4 extended: Tbet signature ROAST tables, MERSCOPE and Xenium
-      fig4ext_de_bins.R                Fig 4 extended: cell-segmented vs 8 µm binned GC B proportion, DE and ROAST
-      fig4ext_cell_type_maps_all.R     Fig 4 extended: cell type maps of every sample per platform; composition per sample
-      fig4ext_fcer2a_maps.R            Fig 4 extended: Fcer2a (CD23) maps, WT709, WT713, KO167, KO168, all platforms
-      fig5ext_gc_quantification.R      Fig 5 extended: GC segmentation maps; GC density and diameter (all platforms; Visium HD WT and KO only)
-      fig5ext_gc_zonation.R            Fig 5 extended: GC B subclustering, zone calls across k, example GCs and zone share
-      fig5ext_gc_gallery.R             Fig 5 extended: per-platform GC gallery; full-tissue maps and largest GCs by zone
-  rules/
-    manuscript.smk               Snakemake rules for manuscript figure targets
-    extended.smk                 Snakemake rules for extended figure targets
-utils/
-  binning_utils.R                Shared helpers for binning workflows
-  segmentation_utils.R           Shared helpers for segmentation workflows
-data/
-  raw/                           Links to /vast/projects/SpatialBench/data (not in Git)
-results/                         Pipeline outputs, one subdirectory per stage (not in Git)
-benchmarks/                      Snakemake benchmark TSVs (wall time, peak memory)
-logs/                            Rule-level and SLURM worker logs
-figures/                         Publication-ready figures (not in Git)
+  config.yaml         All paths and parameters
+profiles/slurm/       Snakemake SLURM profile
+renv.lock, renv/      Pinned R package versions (.Rprofile activates renv)
+envs/                 Conda environments: Snakemake, STalign
+utils/                Shared helpers for binning and segmentation
+01_preprocessing/     Object creation, binning, STalign registration, ROI (R/, Python/, rules/)
+02_spatial_analysis/  BANKSY, annotation, GC subclustering, pseudo-bulk DE (R/, rules/)
+03_benchmarking/      Benchmarking metrics (R/, R/utils/, rules/)
+04_manuscript/        Figure scripts (R/, R/extended/, R/utils/, rules/)
+results/              Pipeline outputs, one folder per stage (created on first run)
+figures/              Main figure panels, one PDF per panel (created on first run)
+extended_figures/     Extended figure panels (created on first run)
+logs/, benchmarks/    Rule logs and Snakemake benchmark tables (created on first run)
 ```
