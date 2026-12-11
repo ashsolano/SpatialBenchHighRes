@@ -110,7 +110,9 @@ Targets are in `targets/hd_ko_wt_8um.R` unless noted; helper functions are in `R
 3. **Bin QC**, removing tissue debris, bins with high mitochondrial %, RCTD rejects and
    [SpotSweeper](https://doi.org/10.1038/s41592-025-02713-3) local outliers
 4. **GC dark and light zones:** GC B cell bins are subclustered per genotype, and each subcluster
-   is labelled DZ, LZ or unassigned from marker scores (`score_gc_zones()`)
+   is annotated DZ, LZ or unassigned manually by inspecting the 14 DZ/LZ markers that are
+   not in the Victora *et al.* signature (`GC_markers_heatmap_hd_8um_{ko,wt}_novic`). The
+   mapping is in `gc_subcluster_zones_manual_hd_ko_wt_8um`
 5. **Pseudo-bulk DE** (limma-voom): KO vs WT per cell type, and DZ vs LZ per genotype
 6. **Gene set tests** (ROAST): the T-bet signature of [Ly *et al.* 2019][ly], sex-linked genes
    as a positive control (KO mice are male, WT female), and the DZ/LZ signature of

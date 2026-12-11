@@ -417,8 +417,10 @@ list(
   #      spatially trimmed region of sample 709).
   #   2. Banksy is re-run at resolution 0.5 on each subset to produce fine
   #      spatial subclusters.
-  #   3. Subclusters are assigned to DZ / LZ by a codified marker-score rule
-  #      (gc_subcluster_zones_hd_ko_wt_8um, below).
+  #   3. Subclusters are annotated as DZ / LZ / unassigned manually, from the
+  #      relative expression of the non-Victora DZ/LZ markers in the GC marker
+  #      heatmaps and the spatial organisation of the subclusters
+  #      (gc_subcluster_zones_manual_hd_ko_wt_8um, below).
   # ---------------------------------------------------------------------------
   # do not have DZ LZ in reference, use Banksy to cluster on GC B cells
   # to annotate DZ and LZ
@@ -471,68 +473,42 @@ list(
     )
   ),
   # ---------------------------------------------------------------------------
-  # Codified DZ/LZ assignment
-  # Mean marker counts per bin for each GC subcluster (genes x subclusters, per
-  # genotype; the matrix shown in the GC marker heatmaps), then score_gc_zones():
-  # mean z of DZ minus LZ markers vs all splits of the markers (exact
-  # permutation), Bonferroni-adjusted across subclusters, alpha = 0.05.
-  # Assignment uses the markers NOT in the Victora et al. signature
-  # (dz_lz_signatures_novic), keeping Victora for independent validation; the
-  # full marker list is scored for comparison only.
+  # Manual DZ/LZ annotation of the GC subclusters (the labels used downstream).
+  # Made by inspecting the z-scored mean expression of the 14 non-Victora
+  # markers per subcluster (GC_markers_heatmap_hd_8um_{ko,wt}_novic). Every
+  # subcluster is listed, so a change in the Banksy subclustering (new or
+  # renumbered clusters) fails the stopifnot() in
+  # rctd_subclustered_labels_hd_ko_wt_8um instead of mislabelling bins.
   # ---------------------------------------------------------------------------
   tar_target(
-    gc_subcluster_marker_expr_hd_ko_wt_8um,
-    lapply(
-      list(
-        ko = rctd_hd_ko_wt_8um_ko_gc_subclusters,
-        wt = rctd_hd_ko_wt_8um_wt_gc_subclusters
-      ),
-      function(subclusters) {
-        spe <- spe_hd_ko_wt_cut_8um[
-          intersect(dz_lz_signatures$gene, rownames(spe_hd_ko_wt_cut_8um)),
-          as.numeric(colnames(subclusters))
-        ]
-        cluster <- subclusters$clust_M0_lam0.2_k50_res0.5
-        mtx <- SingleCellExperiment::counts(spe) |>
-          as("CsparseMatrix") |>
-          S4Arrays::colsum(group = cluster, reorder = TRUE)
-        n <- table(cluster)
-        list(
-          expr = sweep(as.matrix(mtx), 2, as.numeric(n[colnames(mtx)]), "/"),
-          n_bins = setNames(as.integer(n), names(n))
-        )
-      }
-    ),
-    resources = tar_resources(
-      crew = tar_resources_crew(controller = "scheduler_1c80g")
+    gc_subcluster_zones_manual_hd_ko_wt_8um,
+    tibble::tribble(
+      ~group, ~cluster, ~zone,
+      "ko",   "1",      "Light zone",
+      "ko",   "2",      "Dark zone",
+      "ko",   "3",      "Dark zone",
+      "ko",   "4",      "Light zone",
+      "ko",   "5",      "Germinal centre (unassigned)",
+      "wt",   "1",      "Light zone",
+      "wt",   "2",      "Light zone",
+      "wt",   "3",      "Germinal centre (unassigned)",
+      "wt",   "4",      "Germinal centre (unassigned)",
+      "wt",   "5",      "Dark zone",
+      "wt",   "6",      "Dark zone"
     )
-  ),
-  tar_target(
-    gc_subcluster_zones_hd_ko_wt_8um,
-    lapply(names(gc_subcluster_marker_expr_hd_ko_wt_8um), function(g) {
-      x <- gc_subcluster_marker_expr_hd_ko_wt_8um[[g]]
-      dplyr::bind_rows(
-        score_gc_zones(x$expr, dz_lz_signatures_novic) |> mutate(markers = "non-Victora (used)"),
-        score_gc_zones(x$expr, dz_lz_signatures) |> mutate(markers = "full (comparison)")
-      ) |>
-        mutate(group = g, n_bins = x$n_bins[cluster])
-    }) |>
-      dplyr::bind_rows()
   ),
   # ---------------------------------------------------------------------------
   # Merge GC subcluster DZ/LZ labels back into the full RCTD label vector.
-  # Zones come from the codified rule (gc_subcluster_zones_hd_ko_wt_8um,
-  # non-Victora markers), applied identically to KO and WT; no subcluster
-  # numbers are hard-coded. GC B cells in subclusters without a significant
-  # DZ/LZ signature are labelled "Germinal centre (unassigned)".
+  # Zones come from the manual annotation (gc_subcluster_zones_manual_hd_ko_wt_8um).
+  # GC B cells in subclusters not assigned to a zone, and GC B cells outside the
+  # subclustering, are labelled "Germinal centre (unassigned)".
   # ---------------------------------------------------------------------------
   # combine subcluster labels with RCTD labels
   tar_target(
     rctd_subclustered_labels_hd_ko_wt_8um,
     {
       labels <- rctd_results_hd_ko_wt_8um$colData$first_type
-      zones <- gc_subcluster_zones_hd_ko_wt_8um |>
-        filter(markers == "non-Victora (used)") |>
+      zones <- gc_subcluster_zones_manual_hd_ko_wt_8um |>
         select(group, cluster, annotation = zone)
       subclusters <- tibble(
         idx = as.numeric(colnames(rctd_hd_ko_wt_8um_wt_gc_subclusters)),

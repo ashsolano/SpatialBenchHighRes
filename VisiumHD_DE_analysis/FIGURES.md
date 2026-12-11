@@ -54,7 +54,8 @@ The ROAST result quoted in the Supp Fig 21 legend comes from `roast_table_dz_lz_
 | `spe_hd_ko_wt_tbx21_8um` | `spe_hd_ko_wt_tbx21_8um.pdf` | *Tbx21* counts on tissue |
 | `cell_type_composition_hd_ko_wt_ggplot_8um` | `cell_type_composition_hd_ko_wt_ggplot_8um.pdf` | Cell type proportions |
 | `dotplot_dzlz_rctd_hd_ko_wt_8um_dzfirst` | `dotplot_dzlz_rctd_hd_ko_wt_8um_dzfirst.pdf` | DZ/LZ markers, DZ first, no unassigned row |
-| `GC_markers_heatmap_hd_8um_ko`, `_wt` | `GC_markers_heatmap_hd_8um_{ko,wt}.pdf` | Marker expression per GC subcluster |
+| `GC_markers_heatmap_hd_8um_ko`, `_wt` | `GC_markers_heatmap_hd_8um_{ko,wt}.pdf` | Marker expression per GC subcluster (all 28 markers) |
+| `GC_markers_heatmap_hd_8um_ko_novic`, `_wt_novic` | `GC_markers_heatmap_hd_8um_{ko,wt}_novic.pdf` | Same, 14 non-Victora markers (basis of the manual DZ/LZ annotation) |
 | `HD_KO_WT_volcano_plot_gc_8um` | `HD_KO_WT_volcano_plot_gc_8um.pdf` | KO vs WT volcano, germinal centre |
 | `HD_KO_WT_Tbet_MAplot_all` | `HD_KO_WT_Tbet_MAplot_all.pdf` | T-bet signature MA plots |
 | `HD_KO_WT_sex_MAplot_all` | `HD_KO_WT_sex_MAplot_all.pdf` | Sex-linked gene MA plots |

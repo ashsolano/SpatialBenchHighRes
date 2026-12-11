@@ -1269,5 +1269,107 @@ list(
       dev.off()
       file_path
     }
+  ),
+
+  # GC marker gene heatmaps restricted to marker genes NOT present in the bulk
+  # (Victora et al.) DZ/LZ signature. Mirrors GC_markers_heatmap_hd_8um_ko /
+  # GC_markers_heatmap_hd_8um_wt but drops any dz_lz_signatures gene that
+  # overlaps bulk_dz_lz_signatures (matched case-insensitively).
+  tar_target(
+    GC_markers_heatmap_hd_8um_ko_novic,
+    format = "file",
+    {
+      sig <- dz_lz_signatures_novic
+
+      spe <- spe_hd_ko_wt_cut_8um[, as.numeric(colnames(rctd_hd_ko_wt_8um_ko_gc_subclusters))]
+      spe$cluster <- rctd_hd_ko_wt_8um_ko_gc_subclusters$clust_M0_lam0.2_k50_res0.5
+
+      mtx <- SingleCellExperiment::counts(spe[sig$gene, ]) |>
+        as("CsparseMatrix") |>
+        S4Arrays::colsum(group = spe$cluster, reorder = TRUE)
+
+      cell_numbers <- table(spe$cluster) |>
+        as.data.frame() |>
+        (\(x) setNames(x$Freq, x$Var1))()
+      cell_numbers_elsewhere <- sum(cell_numbers) - cell_numbers
+
+      expr <- sweep(mtx, 2, cell_numbers[colnames(mtx)], "/")
+      expr_elsewhere <- rowSums(mtx) - mtx
+      expr_elsewhere <- sweep(expr_elsewhere, 2, cell_numbers_elsewhere[colnames(expr_elsewhere)], "/")
+      logfc <- log2(expr / expr_elsewhere)
+
+      p <- ComplexHeatmap::Heatmap(
+        t(scale(t(expr))),
+        name = "expression",
+        col = circlize::colorRamp2(c(-2, 0, 2), c("blue", "white", "red")),
+        cluster_rows = FALSE,
+        cluster_columns = FALSE,
+        row_split = sig$zone,
+        show_row_names = TRUE,
+        show_column_names = TRUE,
+        row_title = "",
+        column_title = "Cluster",
+        row_names_gp = grid::gpar(fontsize = 24),
+        column_names_gp = grid::gpar(fontsize = 24)
+      )
+
+      file_path <- file.path("output", "GC_markers_heatmap_hd_8um_ko_novic.pdf")
+      pdf(file_path, width = 8, height = 10)
+      print(p)
+      dev.off()
+      file_path
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
+    )
+  ),
+
+  tar_target(
+    GC_markers_heatmap_hd_8um_wt_novic,
+    format = "file",
+    {
+      sig <- dz_lz_signatures_novic
+
+      spe <- spe_hd_ko_wt_cut_8um[, as.numeric(colnames(rctd_hd_ko_wt_8um_wt_gc_subclusters))]
+      spe$cluster <- rctd_hd_ko_wt_8um_wt_gc_subclusters$clust_M0_lam0.2_k50_res0.5
+
+      mtx <- SingleCellExperiment::counts(spe[sig$gene, ]) |>
+        as("CsparseMatrix") |>
+        S4Arrays::colsum(group = spe$cluster, reorder = TRUE)
+
+      cell_numbers <- table(spe$cluster) |>
+        as.data.frame() |>
+        (\(x) setNames(x$Freq, x$Var1))()
+      cell_numbers_elsewhere <- sum(cell_numbers) - cell_numbers
+
+      expr <- sweep(mtx, 2, cell_numbers[colnames(mtx)], "/")
+      expr_elsewhere <- rowSums(mtx) - mtx
+      expr_elsewhere <- sweep(expr_elsewhere, 2, cell_numbers_elsewhere[colnames(expr_elsewhere)], "/")
+      logfc <- log2(expr / expr_elsewhere)
+
+      p <- ComplexHeatmap::Heatmap(
+        t(scale(t(expr))),
+        name = "expression",
+        col = circlize::colorRamp2(c(-2, 0, 2), c("blue", "white", "red")),
+        cluster_rows = FALSE,
+        cluster_columns = FALSE,
+        row_split = sig$zone,
+        show_row_names = TRUE,
+        show_column_names = TRUE,
+        row_title = "",
+        column_title = "Cluster",
+        row_names_gp = grid::gpar(fontsize = 24),
+        column_names_gp = grid::gpar(fontsize = 24)
+      )
+
+      file_path <- file.path("output", "GC_markers_heatmap_hd_8um_wt_novic.pdf")
+      pdf(file_path, width = 8, height = 10)
+      print(p)
+      dev.off()
+      file_path
+    },
+    resources = tar_resources(
+      crew = tar_resources_crew(controller = "scheduler_1c80g")
+    )
   )
 )
